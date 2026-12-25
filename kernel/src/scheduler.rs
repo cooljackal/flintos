@@ -241,9 +241,9 @@ impl Scheduler {
 
     /// Allocate a task slot.
     pub fn alloc_id(&mut self) -> Option<u32> {
-        for i in 0..MAX_TASKS {
-            if self.tasks[i].is_none() {
-                self.tasks[i] = Some(TaskControlBlock {
+        for (i, slot) in self.tasks.iter_mut().enumerate() {
+            if slot.is_none() {
+                *slot = Some(TaskControlBlock {
                     id: i as u32,
                     ..TaskControlBlock::zeroed()
                 });

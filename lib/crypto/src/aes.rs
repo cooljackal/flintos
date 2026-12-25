@@ -116,11 +116,11 @@ impl Aes {
 
     fn encrypt_block(&self, block: &mut [u8; 16]) {
         add_round_key(block, &self.round_keys[0]);
-        for r in 1..self.rounds {
+        for key in &self.round_keys[1..self.rounds] {
             sub_bytes(block);
             shift_rows(block);
             mix_columns(block);
-            add_round_key(block, &self.round_keys[r]);
+            add_round_key(block, key);
         }
         // The final round has no MixColumns.
         sub_bytes(block);
@@ -130,10 +130,10 @@ impl Aes {
 
     fn decrypt_block(&self, block: &mut [u8; 16]) {
         add_round_key(block, &self.round_keys[self.rounds]);
-        for r in (1..self.rounds).rev() {
+        for key in self.round_keys[1..self.rounds].iter().rev() {
             inv_shift_rows(block);
             inv_sub_bytes(block);
-            add_round_key(block, &self.round_keys[r]);
+            add_round_key(block, key);
             inv_mix_columns(block);
         }
         inv_shift_rows(block);

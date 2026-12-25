@@ -668,6 +668,7 @@ mod tests {
 
     #[test]
     fn a_queue_round_trips_bytes_of_any_size() {
+        let _serial = crate::testsupport::lock();
         heap_ready();
         for item_size in [1usize, 3, 4, 7, 16] {
             let mut q = DynQueue::create(4, item_size).expect("create");
@@ -689,6 +690,7 @@ mod tests {
 
     #[test]
     fn a_send_to_front_jumps_the_queue_and_wraps_backwards() {
+        let _serial = crate::testsupport::lock();
         heap_ready();
         let mut q = DynQueue::create(3, 1).expect("create");
         // Two waiting, then one pushed in front: it must come out first and
@@ -729,6 +731,7 @@ mod tests {
 
     #[test]
     fn a_queue_is_first_in_first_out_and_wraps() {
+        let _serial = crate::testsupport::lock();
         heap_ready();
         let mut q = DynQueue::create(3, 1).expect("create");
         // Fill, drain, refill: the second pass crosses the ring boundary.
@@ -755,6 +758,7 @@ mod tests {
 
     #[test]
     fn a_queue_with_a_zero_dimension_is_refused() {
+        let _serial = crate::testsupport::lock();
         heap_ready();
         assert!(DynQueue::create(0, 4).is_none());
         assert!(DynQueue::create(4, 0).is_none());
@@ -764,6 +768,7 @@ mod tests {
 
     #[test]
     fn queues_do_not_share_storage() {
+        let _serial = crate::testsupport::lock();
         heap_ready();
         let mut a = DynQueue::create(2, 4).expect("create");
         let mut b = DynQueue::create(2, 4).expect("create");
@@ -782,6 +787,7 @@ mod tests {
 
     #[test]
     fn deleting_a_queue_returns_its_storage() {
+        let _serial = crate::testsupport::lock();
         heap_ready();
         let before = heap::free_bytes(Caps::Internal);
         let q = DynQueue::create(64, 16).expect("create");
@@ -796,6 +802,7 @@ mod tests {
 
     #[test]
     fn deleting_a_queue_with_items_still_in_it_is_fine() {
+        let _serial = crate::testsupport::lock();
         // Items are bytes; there is nothing to drop. This is why `delete`
         // does not need to drain first.
         heap_ready();
@@ -1195,25 +1202,11 @@ pub fn delete_task(id: u32) -> Result<(), DeleteError> {
 
 #[cfg(test)]
 mod task_tests {
-    extern crate std;
-
     use super::*;
     use hal::types::Priority;
-    use std::sync::{Mutex, MutexGuard, OnceLock};
 
-    /// Serialise the tests that mutate the scheduler.
-    ///
-    /// The TCB table is global and the harness runs tests in parallel, so
-    /// without this one test's reaper clears another's slots and the counts
-    /// stop meaning anything. Poisoning is ignored: a panicking test has
-    /// already failed, and blocking every later one behind it hides that.
-    fn serial() -> MutexGuard<'static, ()> {
-        static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-        LOCK.get_or_init(|| Mutex::new(()))
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-    }
-
+    // Use the same lock as the mutex, scheduler and DMA tests. A private
+    // lock lets another test reset or reap this test's tasks.
     fn heap_ready() {
         unsafe { heap::init(0) };
     }
@@ -1260,6 +1253,7 @@ mod task_tests {
     #[test]
     #[cfg(target_pointer_width = "64")]
     fn a_heap_stack_that_cannot_fit_a_u32_is_refused_not_truncated() {
+        let _serial = crate::testsupport::lock();
         heap_ready();
         let before = heap::free_bytes(Caps::Internal);
         assert!(
@@ -1279,6 +1273,7 @@ mod task_tests {
     #[test]
     #[cfg(target_pointer_width = "32")]
     fn a_dynamic_task_takes_its_stack_from_the_heap_and_gives_it_back() {
+        let _serial = crate::testsupport::lock();
         heap_ready();
         let before = heap::free_bytes(Caps::Internal);
         let id = spawn_task("dyn", noop, Priority::Normal(2), 4096).expect("spawn");
@@ -1289,6 +1284,7 @@ mod task_tests {
 
     #[test]
     fn deleting_something_that_was_never_a_task_is_refused() {
+        let _serial = crate::testsupport::lock();
         assert_eq!(
             delete_task(crate::scheduler::MAX_TASKS as u32 + 1),
             Err(DeleteError::NoSuchTask)
@@ -1297,7 +1293,7 @@ mod task_tests {
 
     #[test]
     fn a_pool_backed_task_cannot_be_deleted() {
-        let _serial = serial();
+        let _serial = crate::testsupport::lock();
         // The static tasks. Their stacks come from a bump allocator with
         // nothing to return them to, so refusing is the honest answer —
         // freeing would hand the heap a pointer it never owned.
@@ -1322,7 +1318,7 @@ mod task_tests {
 
     #[test]
     fn a_running_task_cannot_be_deleted() {
-        let _serial = serial();
+        let _serial = crate::testsupport::lock();
         // Freeing the stack a task is executing on corrupts it mid-instruction,
         // and the next interrupt writes into memory the heap has already given
         // to someone else. Self-delete lands here too, deliberately — see the
@@ -1360,7 +1356,7 @@ mod task_tests {
 
     #[test]
     fn the_reaper_frees_a_deleted_task_s_slot() {
-        let _serial = serial();
+        let _serial = crate::testsupport::lock();
         // Slot bookkeeping only. The stack half needs a genuine 32-bit
         // address, so it lives on the target — see `selftest_dynobj.rs`.
         // Fabricating a `heap_stack` TCB here would truncate a 64-bit pointer
@@ -1381,45 +1377,20 @@ mod task_tests {
 
     #[test]
     fn the_reaper_leaves_a_task_that_is_still_some_core_s_current() {
-        let _serial = serial();
+        let _serial = crate::testsupport::lock();
         // The other-core case, and the check that makes the whole scheme safe.
         // While a core is still executing the dying task — or saving its
         // context on the way out — `current_per_core` names it, and freeing
         // the stack then would corrupt it mid-instruction.
         heap_ready();
         let id = deleting_tcb(false, 0x1000);
-        let previous = crate::scheduler::with(|sched| {
-            let prev = sched.current();
+        crate::scheduler::with(|sched| {
             sched.set_current(id);
-            // `set_current` marks it Running; put it back to what a pending
-            // self-delete actually looks like.
-            if let Some(tcb) = &mut sched.tasks[id as usize] {
-                tcb.state = crate::scheduler::TaskState::Deleting;
-            }
-            prev
+            sched.tasks[id as usize].as_mut().unwrap().state =
+                crate::scheduler::TaskState::Deleting;
         });
-
         let reaped = reap_deleted();
         let survived = crate::scheduler::with(|s| s.tasks[id as usize].is_some());
-
-        // Put things back before asserting, so a failure does not cascade.
-        //
-        // The slot is left *allocated*, deliberately. On host there is no
-        // previous current task to restore to — it is the `u32::MAX` sentinel,
-        // and `set_current` would index with it — so this core keeps pointing
-        // here. Freeing the slot would then let a later test reuse the id
-        // while `current_per_core` still names it, and that test's tasks would
-        // be silently skipped by the reaper. Parking one TCB for the life of
-        // the process is the cheaper trade. Its state is set to something the
-        // reaper ignores.
-        crate::scheduler::with(|sched| {
-            if let Some(tcb) = &mut sched.tasks[id as usize] {
-                tcb.state = crate::scheduler::TaskState::Suspended;
-            }
-            if previous != u32::MAX {
-                sched.set_current(previous);
-            }
-        });
         assert_eq!(
             reaped, 0,
             "nothing else was deleting, so nothing should be reaped"
@@ -1429,7 +1400,7 @@ mod task_tests {
 
     #[test]
     fn the_reaper_does_nothing_when_nothing_is_deleting() {
-        let _serial = serial();
+        let _serial = crate::testsupport::lock();
         heap_ready();
         // Idle calls this every loop, so "cheap and silent when idle" is the
         // behaviour that matters.
@@ -1439,7 +1410,7 @@ mod task_tests {
 
     #[test]
     fn the_reaper_takes_several_in_one_pass() {
-        let _serial = serial();
+        let _serial = crate::testsupport::lock();
         // Idle calls this once per loop, so several deletions between two
         // passes must all be cleared rather than one per pass.
         heap_ready();
@@ -1456,7 +1427,7 @@ mod task_tests {
 
     #[test]
     fn a_pool_backed_task_is_reaped_without_freeing_anything() {
-        let _serial = serial();
+        let _serial = crate::testsupport::lock();
         // Its stack came from the bump allocator, which has nothing to give
         // back to. The slot still has to be released, or a self-deleting
         // static task would hold a TCB forever.
@@ -1474,6 +1445,7 @@ mod task_tests {
 
     #[test]
     fn forgetting_a_task_clears_it_from_every_waiter_list() {
+        let _serial = crate::testsupport::lock();
         // The hazard `delete_task` guards: a deleted id left listed is woken
         // later, after its slot has been reused by an unrelated task.
         let id = 7;

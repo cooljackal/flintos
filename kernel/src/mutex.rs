@@ -296,8 +296,7 @@ fn pop_best_waiter(sched: &mut scheduler::Scheduler, t: &mut Table, idx: usize) 
     let count = t[idx].waiter_count as usize;
     let mut best = 0usize;
     let mut best_prio = u8::MAX;
-    for i in 0..count {
-        let id = t[idx].waiters[i];
+    for (i, &id) in t[idx].waiters[..count].iter().enumerate() {
         let prio = sched.tasks[id as usize]
             .as_ref()
             .map_or(u8::MAX, |x| x.priority);
@@ -321,8 +320,7 @@ fn recompute_owner_priority(sched: &mut scheduler::Scheduler, t: &Table, owner: 
     let mut effective = base;
     for e in t.iter() {
         if e.addr != 0 && e.owner == owner {
-            for i in 0..e.waiter_count as usize {
-                let id = e.waiters[i];
+            for &id in &e.waiters[..e.waiter_count as usize] {
                 let prio = sched.tasks[id as usize]
                     .as_ref()
                     .map_or(u8::MAX, |x| x.priority);
