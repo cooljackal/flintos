@@ -114,7 +114,7 @@ Drivers live in [drivers/logical](drivers/logical/). 🧪 means host tests only.
 | Device | Function | Tested on |
 |---|---|---|
 | BM8563 | Real-time clock and low-voltage detection | ✅ Core2 |
-| AXP192 | Power rails, battery status, green LED and vibration motor | ✅ Core2 |
+| AXP192 | Power rails, battery, power button, LED and vibration motor | ✅ Core2 |
 | FT6336U | Capacitive touchscreen | ✅ Core2 |
 | ILI9342C | 320×240 SPI LCD with DMA | ✅ Core2 |
 | MPU6886 | Accelerometer and gyroscope | ✅ Core2 and Atom Matrix |
@@ -185,6 +185,7 @@ make flash APP=hello    BOARD=board-esp32-devkitc   # One task
 make flash APP=imu      BOARD=board-m5-atom-matrix  # Motion sensor
 make flash APP=smp      BOARD=board-m5-atom-matrix  # Second core
 make flash APP=feedback BOARD=board-m5-core2        # Three buzzes, then blink
+make flash APP=battery BOARD=board-m5-core2         # Report Core2 battery and button events
 make flash APP=rtc BOARD=board-m5-core2             # Read the Core2 clock
 ```
 

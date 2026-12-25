@@ -21,6 +21,9 @@ A kernel that provides a different one refuses to build and points here.
 
 ### Added
 
+- **Core2 power** (#154). The `battery` example polls short and long button
+  presses, charge and discharge current, and an estimated battery percentage.
+
 - **Core2 clock** (#151). Use `board::active::rtc_bus()` and `bm8563` to read
   or set a calendar. The `rtc` example reports an unreliable clock separately.
 

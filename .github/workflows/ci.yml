@@ -295,7 +295,7 @@ jobs:
             name=$(basename "$app")
             case "$name" in
               blink|imu|pwm) board=board-m5-atom-matrix ;;
-              backlight|lcd|touch|feedback|rtc) board=board-m5-core2 ;;
+              backlight|lcd|touch|feedback|battery|rtc) board=board-m5-core2 ;;
               s2-selftest) board=board-esp32s2 ;;
               arm-selftest)  board=board-wio-rp2040-mini ;;
               usb-selftest)  board=board-raspberry-pi-pico ;;

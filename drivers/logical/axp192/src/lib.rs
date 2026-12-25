@@ -65,7 +65,7 @@ const REG_CHARGE_STATUS: u8 = 0x01;
 const REG_OUTPUT_CTRL: u8 = 0x12;
 /// Battery-voltage ADC, high 8 bits then low 4 bits (12-bit, 1.1 mV/LSB).
 const REG_BAT_VOLTAGE_HI: u8 = 0x78;
-const REG_BAT_VOLTAGE_LO: u8 = 0x79;
+const REG_IRQ_STATUS_3: u8 = 0x46;
 /// ADC enable 1: bit 7 battery voltage, bit 6 battery current.
 const REG_ADC_ENABLE_1: u8 = 0x82;
 
@@ -87,6 +87,44 @@ const GPIO34_BASE: u8 = 3;
 /// rather than written as a bare `(v & 0x72) | 0x84`.
 const GPIO34_FUNC_PRESERVE: u8 = 0x72;
 const GPIO4_OPEN_DRAIN_OUTPUT: u8 = 0x84;
+
+/// Both events can be latched between successive polls.
+#[derive(Debug, PartialEq, Eq)]
+pub struct PowerButton {
+    pub short: bool,
+    pub long: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Battery {
+    pub millivolts: u16,
+    pub charging: bool,
+    pub charge_microamps: u32,
+    pub discharge_microamps: u32,
+    /// Rough voltage-based estimate. Load and charging affect the result.
+    pub estimated_percent: u8,
+}
+
+fn voltage(hi: u8, lo: u8) -> u16 {
+    ((u16::from(hi) << 4) | u16::from(lo & 15)) * 11 / 10
+}
+
+fn microamps(hi: u8, lo: u8) -> u32 {
+    ((u32::from(hi) << 5) | u32::from(lo & 31)) * 500
+}
+
+/// Integer form of M5Unified AXP192_Class::getBatteryLevel. Clamp the
+/// charging correction at zero so a nearly empty cell cannot wrap to full.
+fn percent(counts: u16, charge_microamps: u32) -> u8 {
+    let level = if counts > 3150 {
+        (counts - 3075) * 16 / 100
+    } else {
+        counts.saturating_sub(2690) * 27 / 1000
+    };
+    level
+        .saturating_sub(if charge_microamps > 8000 { 16 } else { 0 })
+        .min(100) as u8
+}
 
 /// `CHARGE_STATUS` bit 6: the charger is active.
 const CHARGE_ACTIVE: u8 = 1 << 6;
@@ -334,12 +372,43 @@ impl<'a> Axp192<'a> {
     /// Requires [`enable_battery_adc`](Self::enable_battery_adc) first, else the
     /// ADC registers read zero.
     pub fn battery_millivolts(&self) -> AxpResult<u16> {
-        let hi = self.bus.read_reg(REG_BAT_VOLTAGE_HI)? as u16;
-        let lo = self.bus.read_reg(REG_BAT_VOLTAGE_LO)? as u16;
-        // 8 high bits then 4 low bits, 1.1 mV per count. Max 4095 * 11 / 10 =
-        // 4504, well inside u16.
-        let counts = (hi << 4) | (lo & 0x0F);
-        Ok(counts * 11 / 10)
+        let mut b = [0; 2];
+        self.bus.read_regs(REG_BAT_VOLTAGE_HI, &mut b)?;
+        Ok(voltage(b[0], b[1]))
+    }
+
+    /// Enable the battery ADC first and allow one conversion. Read all
+    /// three measurements in one burst. An absent battery has no estimate.
+    pub fn battery(&self) -> AxpResult<Option<Battery>> {
+        let status = self.charge_status()?;
+        if status & BATTERY_PRESENT == 0 {
+            return Ok(None);
+        }
+        let mut b = [0; 6];
+        self.bus.read_regs(REG_BAT_VOLTAGE_HI, &mut b)?;
+        let charge_microamps = microamps(b[2], b[3]);
+        let counts = (u16::from(b[0]) << 4) | u16::from(b[1] & 15);
+        Ok(Some(Battery {
+            millivolts: voltage(b[0], b[1]),
+            charging: status & CHARGE_ACTIVE != 0,
+            charge_microamps,
+            discharge_microamps: microamps(b[4], b[5]),
+            estimated_percent: percent(counts, charge_microamps),
+        }))
+    }
+
+    /// Poll the latched PEK events. Core2 v1.0 leaves AXP192 IRQ pin 48
+    /// unconnected. Acknowledge only observed button bits (write one to clear).
+    /// Does not change the PMIC's power-off policy.
+    pub fn take_power_button(&self) -> AxpResult<PowerButton> {
+        let flags = self.bus.read_reg(REG_IRQ_STATUS_3)? & 3;
+        if flags != 0 {
+            self.bus.write_reg(REG_IRQ_STATUS_3, flags)?;
+        }
+        Ok(PowerButton {
+            short: flags & 2 != 0,
+            long: flags & 1 != 0,
+        })
     }
 }
 
@@ -431,13 +500,52 @@ mod tests {
 
     #[test]
     fn battery_voltage_decodes_at_1_1_millivolts_per_count() {
-        // hi<<4 | lo(low nibble), then * 1.1 mV. A full-scale reading stays in
-        // u16.
-        let hi = 0xFFu16;
-        let lo = 0x0Fu16;
-        let counts = (hi << 4) | (lo & 0x0F);
-        assert_eq!(counts, 4095);
-        assert_eq!(counts * 11 / 10, 4504);
+        let bus = api::testing::RegBus::new(&[(0x78, 255), (0x79, 255)]);
+        assert_eq!(Axp192::new(&bus).battery_millivolts().unwrap(), 4504);
+    }
+
+    #[test]
+    fn battery_burst_masks_unused_bits_and_clamps_estimate() {
+        let bus = api::testing::RegBus::new(&[
+            (1, 0x60),
+            (0x78, 0xe1),
+            (0x79, 0xf0),
+            (0x7a, 1),
+            (0x7b, 0xe1),
+            (0x7c, 255),
+            (0x7d, 255),
+        ]);
+        assert_eq!(
+            Axp192::new(&bus).battery().unwrap(),
+            Some(Battery {
+                millivolts: 3960,
+                charging: true,
+                charge_microamps: 16500,
+                discharge_microamps: 4095500,
+                estimated_percent: 68,
+            })
+        );
+        assert_eq!(bus.reads(), [1, 0x78]);
+        assert_eq!(percent(2700, 9000), 0);
+        assert_eq!(percent(4095, 0), 100);
+        let absent = api::testing::RegBus::new(&[(1, 0)]);
+        assert_eq!(Axp192::new(&absent).battery().unwrap(), None);
+        assert_eq!(absent.reads(), [1]);
+    }
+
+    #[test]
+    fn button_acknowledges_only_latched_pek_events() {
+        for flags in 0..4 {
+            let bus = api::testing::RegBus::new(&[(0x46, 0xfc | flags)]);
+            let event = Axp192::new(&bus).take_power_button().unwrap();
+            assert_eq!(event.short, matches!(flags, 2 | 3));
+            assert_eq!(event.long, matches!(flags, 1 | 3));
+            if flags == 0 {
+                assert!(bus.writes().is_empty());
+            } else {
+                assert_eq!(bus.writes(), [(0x46, flags)]);
+            }
+        }
     }
 
     #[test]
