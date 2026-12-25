@@ -176,40 +176,57 @@ impl<T> Default for Once<T> {
 /// For a value written once and then only read, use [`Once`] instead; it
 /// costs nothing on the read path.
 ///
-/// # Safety argument
-///
-/// The `&mut T` handed to the closure is the only reference to the value
-/// that exists while interrupts are masked. A critical section is exclusive
-/// on a single core: no other task runs (the scheduler cannot preempt) and no
-/// interrupt handler runs. Nesting a `with` inside another `with` on the same
-/// cell is prevented by the borrow checker for the common case (the outer
-/// closure's `&mut T` is live) and, where it is not, is the caller's bug —
-/// the same rule `RefCell` enforces at runtime, and the critical section
-/// would still serialise the two.
-///
-/// `Sync` for `T: Send`: the value crosses between task and ISR contexts, so
-/// it must be `Send`; it never needs to be `Sync` because no two contexts
-/// ever hold a reference at the same time.
+/// Interrupt masking prevents migration and local interrupt reentry.
+/// The owner byte serializes peers. Acquire cells in a consistent order
+/// when nesting different cells, as with any other spin lock.
 pub struct CsCell<T> {
+    owner: AtomicU8,
     value: UnsafeCell<T>,
 }
 
-// See the safety argument on the type.
+const UNOWNED: u8 = u8::MAX;
+
+// Only the successful CAS owner can create a reference. Release publishes
+// all its writes before a peer's next successful Acquire.
 unsafe impl<T: Send> Sync for CsCell<T> {}
+
+struct ReleaseCell<'a>(&'a AtomicU8);
+
+impl Drop for ReleaseCell<'_> {
+    fn drop(&mut self) {
+        self.0.store(UNOWNED, Ordering::Release);
+    }
+}
 
 impl<T> CsCell<T> {
     /// Wrap `value`.
     pub const fn new(value: T) -> Self {
         Self {
+            owner: AtomicU8::new(UNOWNED),
             value: UnsafeCell::new(value),
         }
     }
 
-    /// Run `f` on the value with interrupts masked.
+    /// Run `f` exclusively with interrupts masked. Panics on recursive access.
     pub fn with<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
         let _cs = CriticalSection::enter();
-        // SAFETY: interrupts are masked for the life of `_cs`, so neither an
-        // ISR nor another task can be inside another `with` on this cell.
+        #[cfg(not(test))]
+        let me = crate::smp::current_core().0;
+        #[cfg(test)]
+        let me = tests::CORE.with(|c| c.get());
+        assert_ne!(me, UNOWNED);
+        loop {
+            match self
+                .owner
+                .compare_exchange(UNOWNED, me, Ordering::Acquire, Ordering::Relaxed)
+            {
+                Ok(_) => break,
+                Err(owner) if owner == me => panic!("recursive CsCell access"),
+                Err(_) => core::hint::spin_loop(),
+            }
+        }
+        // Release even on host unwind, before restoring interrupts.
+        let _release = ReleaseCell(&self.owner);
         f(unsafe { &mut *self.value.get() })
     }
 }
@@ -270,6 +287,40 @@ mod tests {
 
     use super::*;
 
+    std::thread_local! {
+        pub(super) static CORE: core::cell::Cell<u8> = const { core::cell::Cell::new(0) };
+    }
+
+    #[test]
+    fn cs_cell_reentry_rejected_before_second_borrow() {
+        let c = CsCell::new(1);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            c.with(|outer| {
+                c.with(|inner| *inner = 4);
+                *outer += 1;
+            });
+        }));
+        assert!(result.is_err());
+        assert_eq!(c.with(|v| *v), 1);
+    }
+
+    #[test]
+    fn cs_cell_two_cores_serialize_updates() {
+        let cell = CsCell::new(0);
+        std::thread::scope(|s| {
+            for core in 0..2 {
+                let shared = &cell;
+                s.spawn(move || {
+                    CORE.with(|id| id.set(core));
+                    for _ in 0..100 {
+                        shared.with(|value| *value += 1);
+                    }
+                });
+            }
+        });
+        assert_eq!(cell.with(|v| *v), 200);
+    }
+
     #[test]
     fn once_starts_empty() {
         static C: Once<u32> = Once::new();
@@ -319,7 +370,9 @@ mod tests {
             regs: std::vec::Vec<u8>,
         }
         static C: Once<Driver> = Once::new();
-        let d = C.init(Driver { regs: std::vec![1, 2, 3] });
+        let d = C.init(Driver {
+            regs: std::vec![1, 2, 3],
+        });
         assert_eq!(d.regs.len(), 3);
         assert_eq!(C.get().unwrap().regs[2], 3);
     }

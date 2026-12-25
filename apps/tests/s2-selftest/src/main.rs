@@ -48,6 +48,11 @@ fn windows(n: u32) -> u32 {
 
 fn run() {
     assert_eq!(kernel::smp::cores(), 1);
+    let a = api::CsCell::new(1);
+    let b = api::CsCell::new(2);
+    a.with(|x| b.with(|y| *x += *y));
+    assert_eq!(a.with(|x| *x), 3);
+    log_info!("PASS nested distinct cells and reacquire");
     let guard = lock(&LOCK);
     Task::new("waiter", waiter)
         .priority(Priority::Critical(1))
