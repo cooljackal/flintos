@@ -410,6 +410,24 @@ fn run() {
         }
         log_info!("PASS TWAI GPIO2 self-reception 0/3/8 bytes");
     }
+    #[cfg(feature = "i2s-test")]
+    {
+        let mut tx = [0u32; 32];
+        let mut rx = [0u32; 34];
+        for seed in [0x1234_5678u32, 0xfedc_ba98] {
+            for (index, value) in tx.iter_mut().enumerate() {
+                *value = seed.rotate_left(index as u32) ^ index as u32;
+            }
+            rx.fill(0xdead_beef);
+            // GPIO3 is the only data connection. The clocks stay on-chip.
+            let result = unsafe { esp32s2_io::i2s::loopback(3, &tx, &mut rx[1..33]) };
+            log_info!("I2S {:?} first {:x} last {:x}", result, rx[1], rx[32]);
+            assert_eq!(result, Ok(()));
+            assert_eq!((rx[0], rx[33]), (0xdead_beef, 0xdead_beef));
+            assert!(rx[1..33] == tx);
+        }
+        log_info!("PASS I2S GPIO3 DMA 2 x 128 bytes and guards");
+    }
     #[cfg(feature = "usb-test")]
     let serial = {
         use hal::usb::{DeviceController, EndpointType, Error};
