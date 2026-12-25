@@ -16,7 +16,12 @@ static LOCK: Mutex<u32> = Mutex::new(0);
 static EVENTS: Queue<u32, 16> = Queue::new();
 static SENT: AtomicU32 = AtomicU32::new(0);
 static DONE: AtomicU32 = AtomicU32::new(0);
-const COUNT: u32 = 1000;
+const COUNT: u32 = if cfg!(feature = "race-test") {
+    10_000
+} else {
+    1000
+};
+static DELIVERED: api::debug::metrics::Counter = api::debug::metrics::Counter::new("irq_delivered");
 
 fn main() {
     unsafe { kernel::watchdog::arm() };
@@ -73,9 +78,13 @@ fn run() {
     log_info!("PASS preempted windows, stack used {}", used);
     unsafe {
         api::interrupt::connect(19, timer_irq).unwrap();
-        // ESP-IDF esp32s2 timer_group_reg.h: 1 MHz, alarm each millisecond.
+        // ESP-IDF esp32s2 timer_group_reg.h: 1 MHz, drift past tick boundaries in race mode.
         T.write_volatile(0);
-        T.add(4).write_volatile(1000);
+        T.add(4).write_volatile(if cfg!(feature = "race-test") {
+            1050
+        } else {
+            1000
+        });
         T.add(5).write_volatile(0);
         T.add(6).write_volatile(0);
         T.add(7).write_volatile(0);
@@ -84,11 +93,25 @@ fn run() {
         T.add(0x98 / 4).write_volatile(1);
         T.write_volatile(CONFIG);
     }
+    let mut timeouts = 0;
     for expected in 0..COUNT {
-        assert_eq!(queue::recv(&EVENTS, 100).unwrap(), expected);
+        let event = match queue::recv(&EVENTS, if cfg!(feature = "race-test") { 1 } else { 100 }) {
+            Ok(event) => event,
+            Err(queue::RecvError::Timeout) if cfg!(feature = "race-test") => {
+                timeouts += 1;
+                queue::recv(&EVENTS, 100).unwrap()
+            }
+            _ => panic!("event delivery failed"),
+        };
+        assert_eq!(event, expected);
     }
     assert_eq!(SENT.load(Ordering::Relaxed), COUNT);
-    log_info!("PASS 1000 ordered ISR queue deliveries");
+    assert_eq!(DELIVERED.read(), COUNT);
+    if cfg!(feature = "race-test") {
+        assert!(timeouts > 0 && timeouts < COUNT)
+    }
+    assert!(queue::recv(&EVENTS, 2).is_err());
+    log_info!("PASS {} ISR deliveries, {} timeouts", COUNT, timeouts);
     if cfg!(feature = "panic-test") {
         panic!("intentional S2 recovery test");
     }
@@ -294,6 +317,7 @@ fn timer_irq() {
         T.add(0xa4 / 4).write_volatile(1);
         T.write_volatile(if seq + 1 < COUNT { CONFIG } else { 0 });
     }
+    DELIVERED.increment();
     assert!(EVENTS.send_isr(seq).is_ok());
 }
 
