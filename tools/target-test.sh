@@ -103,6 +103,18 @@ judge() {
     # instead of the matching line: `end_line` comes back empty and every count
     # reads zero, so a clean 48/48 run is reported as "never finished". -a keeps
     # grep extracting the ASCII marker lines regardless of that boot noise.
+    if [ "$BOARD" = board-esp32s2 ]; then
+        if grep -qaE 'FLINT PANIC|\[s2-test\].*(FAIL|ERROR)' "$log" ||
+           [ "$(grep -caE "$MARK_SUMMARY" "$log")" != 1 ] ||
+           ! grep -aE '\[s2-test\]|FlintOS booting' "$log" | tail -1 | grep -qE "$MARK_SUMMARY" ||
+           ! grep -qaE '\[s2-test\].*PASS (1000|10000) ISR deliveries,' "$log"; then
+            echo "FAIL: incomplete or failed S2 self-test."
+            return 1
+        fi
+        echo "PASS: ESP32-S2 self-test passed."
+        return 0
+    fi
+
     if ! grep -qaF "$MARK_BEGIN" "$log"; then
         echo "FAIL: the board never reached the self-test."
         echo "      No '$MARK_BEGIN' in the output — it may not have booted, or"
@@ -179,21 +191,34 @@ judge() {
 
 # ── Entry ───────────────────────────────────────────────────────────────────
 
+APP="${APP:-demo}"
+BOARD="${BOARD:-board-esp32-wrover}"
+DEBUG="${DEBUG:-debug-level-1}"
+
+FLASH_MODE="${FLASH_MODE:-dio}"
+FLASH_BAUD="${FLASH_BAUD:-115200}"
+MONITOR_BAUD="${MONITOR_BAUD:-115200}"
+TARGET=xtensa-esp32-none-elf
+ESPFLASH_CHIP="${ESPFLASH_CHIP:-esp32}"
+FEATURES="kernel/$BOARD,kernel/$DEBUG,self-test"
+if [ "$BOARD" = board-esp32s2 ]; then
+    case "$APP" in
+        demo|s2-selftest) APP=s2-selftest ;;
+        *) echo "Use APP=s2-selftest for ESP32-S2" >&2; exit 2 ;;
+    esac
+    TARGET=xtensa-esp32s2-none-elf
+    ESPFLASH_CHIP=esp32s2
+    FEATURES="kernel/$BOARD,kernel/$DEBUG"
+    MARK_SUMMARY='\[s2-test\][[:space:]]+INFO[[:space:]]+S2 PASS[[:space:]]*$'
+fi
+BIN="target/$TARGET/debug/$APP"
+
 if [ "${1:-}" = "--parse-only" ]; then
     [ -n "${2:-}" ] || { echo "usage: $0 --parse-only <logfile>" >&2; exit 2; }
     [ -r "${2}" ] || { echo "cannot read ${2}" >&2; exit 2; }
     judge "$2"
     exit $?
 fi
-
-APP="${APP:-demo}"
-BOARD="${BOARD:-board-esp32-wrover}"
-DEBUG="${DEBUG:-debug-level-1}"
-ESPFLASH_CHIP="${ESPFLASH_CHIP:-esp32}"
-FLASH_MODE="${FLASH_MODE:-dio}"
-FLASH_BAUD="${FLASH_BAUD:-115200}"
-MONITOR_BAUD="${MONITOR_BAUD:-115200}"
-BIN="target/xtensa-esp32-none-elf/debug/${APP}"
 
 # Locate espflash without trusting PATH alone.
 #
@@ -301,10 +326,10 @@ echo "==> Building ${APP} with the self-test suite"
 # Board and debug are kernel features passed on the command line (#120); only
 # `self-test` is the app's own.
 cargo +esp build \
-    --target xtensa-esp32-none-elf \
+    --target "$TARGET" \
     -Z build-std=core,compiler_builtins \
     -p "$APP" --no-default-features \
-    --features "kernel/${BOARD},kernel/${DEBUG},self-test" || exit 1
+    --features "$FEATURES" || exit 1
 
 LOG="$(mktemp "$WORK_ROOT/flint-target-test.XXXXXX")"
 trap 'rm -f "$LOG"' EXIT

@@ -11,7 +11,9 @@ make build APP=s2-selftest BOARD=board-esp32s2
 make flash APP=s2-selftest BOARD=board-esp32s2
 ```
 
-Look for `S2 PASS` over UART0. Add one `EXTRA_FEATURES` value to both
+Run `make test-target BOARD=board-esp32s2 PORT=COM4` to build, flash and check
+the default test automatically. Substitute your serial port. For manual runs,
+look for `S2 PASS` over UART0. Add one `EXTRA_FEATURES` value to both
 commands for the optional checks. Only run pad tests with the indicated
 pins free. A panic or watchdog test intentionally resets the board.
 
@@ -24,7 +26,7 @@ pins free. A panic or watchdog test intentionally resets the board.
 | `occupied-nvs-test` | Refused an append to existing non-FlintOS settings through a read-only adapter | Requires an occupied default partition with no valid FlintOS entries. Writes and erases trap before reaching flash |
 | `flash-test` | Page crossing, erase, key/value storage across reset | Back up flash first. Requires the default partition layout and a blank final NVS sector at `0xe000`. Leaves a marker for the next boot |
 | `panic-test` | Retained panic record after watchdog recovery | Reflash the default image to exit the reset loop |
-| `usb-test` | Disconnected endpoint configuration, stall and clear, TX FIFO usage, RX arming and serial service startup | Native USB D−/D+ on GPIO19/20. Host enumeration and CDC echo remain unverified. UART0 stays on the bridge |
+| `usb-test` | Disconnected endpoint configuration, stall and clear, 32 cancellation cycles with both TX FIFOs reclaimed, RX arming and serial service startup | Native USB D−/D+ on GPIO19/20. Host enumeration and CDC echo remain unverified. UART0 stays on the bridge |
 
 For watchdog checks, build and flash `APP=demo` with either
 `EXTRA_FEATURES=watchdog-test-kernel` or `EXTRA_FEATURES=watchdog-test-idle`.

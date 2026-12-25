@@ -33,6 +33,8 @@ pub struct Usb {
     packet: [[u8; 64]; 3],
     len: [Option<usize>; 3],
     setup: Option<[u8; 8]>,
+    close_failed: bool,
+    deferred: Option<Event>,
 }
 impl Usb {
     /// # Safety
@@ -65,6 +67,8 @@ impl Usb {
             packet: [[0; 64]; 3],
             len: [None; 3],
             setup: None,
+            close_failed: false,
+            deferred: None,
         };
         dev.bus_reset()?;
         write(INT, u32::MAX);
@@ -78,7 +82,9 @@ impl Usb {
         self.set_address(0);
         self.len = [None; 3];
         self.setup = None;
+        self.deferred = None;
         flush()?;
+        self.close_failed = false;
         for addr in [0, 128] {
             write(ep(addr) + 8, u32::MAX);
             write(ep(addr), ACTIVE | NAK);
@@ -143,6 +149,9 @@ impl DeviceController for Usb {
                 self.bus_reset()?;
                 return Ok(Some(Event::Reset));
             }
+            if let Some(event) = self.deferred.take() {
+                return Ok(Some(event));
+            }
             if flags & (1 << 13) != 0 {
                 write(INT, 1 << 13);
                 write(CTL, read(CTL) | (1 << 8));
@@ -174,6 +183,9 @@ impl DeviceController for Usb {
         if !matches!(addr, 2 | 129 | 130) {
             return Err(Error::InvalidEndpoint);
         }
+        if self.close_failed {
+            return Err(Error::Hardware);
+        }
         let fifo = if addr & 128 != 0 {
             u32::from(addr & 127)
         } else {
@@ -191,13 +203,52 @@ impl DeviceController for Usb {
         Ok(())
     }
     fn close_data_endpoints(&mut self) {
+        // OUT disable requires global OUT NAK effective. In slave mode
+        // the core queues that status in RX, so keep draining the FIFO.
+        let stop_out = read(ep(2)) & ENABLE != 0;
+        if stop_out {
+            if read(INT) & (1 << 7) == 0 {
+                write(CTL, read(CTL) | (1 << 9));
+            }
+            for _ in 0..10000 {
+                if read(INT) & (1 << 7) != 0 {
+                    break;
+                }
+                if read(INT) & 16 != 0 {
+                    match self.receive() {
+                        Ok(Some(Event::Out(2)) | None) => {}
+                        Ok(event) => self.deferred = event,
+                        Err(_) => self.close_failed = true,
+                    }
+                }
+            }
+            self.close_failed |= read(INT) & (1 << 7) == 0;
+        }
         for addr in [2, 129, 130] {
             let reg = ep(addr);
             if read(reg) & ENABLE != 0 {
-                write(reg, read(reg) | NAK | (1 << 30))
+                write(reg, read(reg) | NAK | (1 << 30));
+                if !(0..10000).any(|_| read(reg) & ENABLE == 0) {
+                    self.close_failed = true;
+                    continue;
+                }
             }
             write(reg, NAK);
             write(reg + 8, u32::MAX);
+            // EPDIS stops transmission but leaves queued words behind.
+            // GRSTCTL.TXFNUM selects just this IN FIFO. EP0 may still
+            // be sending the status stage of SET_CONFIGURATION.
+            if addr & 128 != 0 {
+                if wait(0x30, 0).is_err() {
+                    self.close_failed = true;
+                    continue;
+                }
+                write(RST, (u32::from(addr & 127) << 6) | (1 << 5));
+                self.close_failed |= wait(1 << 5, 0).is_err();
+            }
+        }
+        if stop_out {
+            write(CTL, read(CTL) | (1 << 10));
         }
         self.len[2] = None;
     }
@@ -284,6 +335,8 @@ mod tests {
             packet: [[0; 64]; 3],
             len: [None; 3],
             setup: None,
+            close_failed: false,
+            deferred: None,
         };
         let mut p = [0u8; 64];
         let setup = [0x80, 6, 0, 1, 0, 0, 18, 0];

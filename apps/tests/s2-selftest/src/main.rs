@@ -374,7 +374,21 @@ fn run() {
         assert_ne!(reg(0xb40) & (1 << 31), 0);
         dev.poll().unwrap();
         dev.close_data_endpoints();
-        log_info!("PASS USB disconnected endpoint checks");
+        assert_eq!(reg(0xb40) & (1 << 31), 0);
+        for _ in 0..32 {
+            dev.configure(129, EndpointType::Interrupt).unwrap();
+            dev.configure(130, EndpointType::Bulk).unwrap();
+            dev.configure(2, EndpointType::Bulk).unwrap();
+            assert_eq!(reg(0x938), 32);
+            assert_eq!(reg(0x958), 32);
+            dev.arm_out(2).unwrap();
+            dev.write_in(129, b"status").unwrap();
+            dev.write_in(130, &[0x55; 64]).unwrap();
+            assert_eq!(reg(0x958), 16);
+            dev.close_data_endpoints();
+        }
+        assert_eq!(reg(0x958), 32);
+        log_info!("PASS USB 32 endpoint cancellations, both TX FIFOs reclaimed");
         let serial = board::usb_init(board::UsbIdentity {
             vid: 0x1209,
             pid: 1,

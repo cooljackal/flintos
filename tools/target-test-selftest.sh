@@ -60,6 +60,18 @@ expect() {
 
 echo "Testing the on-target harness's judging logic"
 
+s2='[ 1000][s2-test] INFO  PASS 1000 ISR deliveries, 0 timeouts
+[ 1010][s2-test] INFO  S2 PASS'
+BOARD=board-esp32s2 expect s2_pass 0 "$s2"
+BOARD=board-esp32s2 expect s2_partial 1 "$s2 truncated"
+BOARD=board-esp32s2 expect s2_panicked 1 "$s2
+FLINT PANIC"
+BOARD=board-esp32s2 expect s2_stale 1 "$s2
+[ 1000][s2-test] INFO  PASS 1000 ISR deliveries, 0 timeouts"
+BOARD=board-esp32s2 expect s2_reboot 1 "$s2
+FlintOS booting..."
+expect wrong_board 1 "$s2"
+
 expect all_pass 0 '[FLINT] SELFTEST BEGIN
 [FLINT] TEST timer_preserves_windowed_context PASS
 [FLINT] TEST tick_advances PASS
