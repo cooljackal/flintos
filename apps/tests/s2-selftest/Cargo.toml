@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "s2-selftest"
+publish = false
+version.workspace = true
+edition.workspace = true
+description = "ESP32-S2 on-target kernel acceptance tests"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kernel = { path = "../../../kernel", default-features = false }
+api = { path = "../../../api" }
+board = { path = "../../../board", default-features = false }
+hal = { path = "../../../hal" }
+portable-atomic = { version = "=1.15.0", features = ["critical-section", "require-cas"] }
+soc-esp32s2 = { path = "../../../soc/esp32s2" }
+
+[build-dependencies]
+build = { path = "../../../tools/build" }
+
+[features]
+panic-test = []

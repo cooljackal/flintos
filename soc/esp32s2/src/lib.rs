@@ -103,7 +103,14 @@ pub mod intr_map {
     }
 }
 
-impl hal::reset::PanicRecovery for Esp32s2 {}
+pub mod watchdog;
+
+impl hal::reset::PanicRecovery for Esp32s2 {
+    unsafe fn arm_panic_recovery(timeout_ms: u32) -> bool {
+        unsafe { watchdog::Group::Tick.arm(timeout_ms) };
+        true
+    }
+}
 
 #[cfg(test)]
 mod tests {

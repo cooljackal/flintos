@@ -67,6 +67,9 @@ pub mod boot;
 pub mod boot;
 #[cfg(all(target_os = "none", feature = "arch-xtensa"))]
 pub mod switch;
+#[cfg(all(target_os = "none", feature = "soc-esp32s2"))]
+#[path = "watchdog_s2.rs"]
+pub mod watchdog;
 #[cfg(all(target_os = "none", feature = "soc-esp32"))]
 pub mod watchdog;
 #[cfg(feature = "soc-rp2040")]

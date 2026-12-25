@@ -569,9 +569,9 @@ RP2040_APPS         := blinky blinky-timer
 .PHONY: check-all
 check-all: ## Full check including Xtensa and ARM architectures
 	$(CARGO) check --target xtensa-esp32s2-none-elf -Z build-std=core,compiler_builtins \
-		-p hello --no-default-features --features kernel/board-esp32s2,kernel/debug-level-1
+		-p hello -p demo -p s2-selftest --no-default-features --features kernel/board-esp32s2,kernel/debug-level-1
 	$(CARGO) check --target $(XTENSA_TARGET) -Z build-std=core,compiler_builtins \
-		--workspace --exclude build --exclude size --exclude apidoc --exclude usb-control \
+		--workspace --exclude build --exclude size --exclude apidoc --exclude usb-control --exclude s2-selftest \
 		$(addprefix --exclude ,$(BOARD_SPECIFIC_APPS)) \
 		$(addprefix --exclude ,$(CORE2_APPS)) \
 		$(addprefix --exclude ,$(RP2040_APPS)) \

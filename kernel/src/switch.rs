@@ -89,10 +89,9 @@ pub unsafe extern "C" fn _flint_trap(frame: *mut TaskContext) -> *mut TaskContex
             if interrupts.tick {
                 Tick::tick(); // ack + re-arm + advance counter
 
-                // Proof of life for the RTC watchdog. Here rather than anywhere in
+                // Proof of life for the tick watchdog. Here rather than anywhere in
                 // task context: this runs if and only if the kernel is still
                 // servicing interrupts, which is exactly the property it attests.
-                #[cfg(feature = "soc-esp32")]
                 crate::watchdog::feed_from_tick();
                 announce_once(&FIRST_TICK, "[FLINT] first timer tick\r\n");
                 let now = Tick::now();

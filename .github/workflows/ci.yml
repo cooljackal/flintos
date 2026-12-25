@@ -283,6 +283,7 @@ jobs:
             case "$name" in
               blink|imu|pwm) board=board-m5-atom-matrix ;;
               backlight|lcd|touch|feedback) board=board-m5-core2 ;;
+              s2-selftest) board=board-esp32s2 ;;
               arm-selftest)  board=board-wio-rp2040-mini ;;
               usb-selftest)  board=board-raspberry-pi-pico ;;
               # blinky/blinky-timer open the onboard LED via board::user_led(),
@@ -291,6 +292,9 @@ jobs:
               *)             board=board-esp32-devkitc ;;
             esac
             case "$name" in
+              s2-selftest)
+                build=(cargo +esp build --target xtensa-esp32s2-none-elf
+                       -Z build-std=core,compiler_builtins) ;;
               arm-selftest|usb-selftest|blinky|blinky-timer)
                 build=(cargo build --target thumbv6m-none-eabi) ;;
               *)

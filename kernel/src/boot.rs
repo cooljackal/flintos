@@ -371,7 +371,6 @@ fn idle_loop() -> ! {
         // range. A task that never yields starves this loop, and the watchdog
         // it feeds is the only thing that notices -- the tick keeps running
         // throughout, so nothing else in the system sees a problem.
-        #[cfg(feature = "soc-esp32")]
         crate::watchdog::feed_from_idle();
 
         // Reap tasks that deleted themselves. Idle is the one context that is

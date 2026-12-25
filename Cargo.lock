@@ -852,6 +852,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "s2-selftest"
+version = "0.1.0"
+dependencies = [
+ "api",
+ "board",
+ "build",
+ "hal",
+ "kernel",
+ "portable-atomic",
+ "soc-esp32s2",
+]
+
+[[package]]
 name = "serde"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"
