@@ -393,12 +393,13 @@ fn load_stored(out: &mut [u8; CAL_DATA_LEN], version: u32, mac: &[u8; 6]) -> boo
 fn store(data: &[u8; CAL_DATA_LEN], version: u32, mac: &[u8; 6]) {
     use crate::calibration;
     let r = crate::nvs::with_store(
-        |s| calibration::save_or_reset(s, version, mac, data),
-        Ok(()),
+        |s| Some(calibration::save_or_reset(s, version, mac, data)),
+        None,
     );
     match r {
-        Ok(()) => api::log_info!("radio: RF calibration stored"),
-        Err(e) => api::log_warn!(
+        None => api::log_info!("radio: no calibration store mounted"),
+        Some(Ok(())) => api::log_info!("radio: RF calibration stored"),
+        Some(Err(e)) => api::log_warn!(
             "radio: could not store RF calibration ({:?}); it will be recalculated next boot",
             e
         ),

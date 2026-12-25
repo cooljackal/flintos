@@ -134,7 +134,7 @@ pub fn fires(n: usize) -> u32 {
 }
 
 /// One distinct `fn()` per CPU interrupt, which is the whole trick.
-static TRAMPOLINES: [fn(); CPU_INTS] = [
+pub(crate) static TRAMPOLINES: [fn(); CPU_INTS] = [
     trampoline::<0>, trampoline::<1>, trampoline::<2>, trampoline::<3>,
     trampoline::<4>, trampoline::<5>, trampoline::<6>, trampoline::<7>,
     trampoline::<8>, trampoline::<9>, trampoline::<10>, trampoline::<11>,

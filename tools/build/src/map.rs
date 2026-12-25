@@ -38,9 +38,9 @@
 //! Everything static must sit below `0x3FFDC200`; above that is the ROM's own
 //! data and stack during boot. That leaves 176.5 KiB, of which Bluetooth takes
 //! 56 KiB, so the remaining regions have to give up 52 KiB between them. The
-//! per-task stack pool takes most of the cut, 96 KiB down to 80 KiB, and
-//! `dram_seg` drops from 64 KiB to 28 KiB — comfortable, since it holds about
-//! 22 KiB of `.data`, `.bss` and the boot stack.
+//! per-task stack pool takes most of the cut, 96 KiB down to 72 KiB, and
+//! `dram_seg` drops from 64 KiB to 36 KiB to fit the linked controller,
+//! application data and the boot stack.
 //!
 //! A build that overflows fails at link time, not at boot: see the `ASSERT`s
 //! emitted alongside the `MEMORY` block.
@@ -117,7 +117,7 @@ impl DramMap {
         // today. `task_stacks` is the only region big enough to absorb the
         // reservation, so it takes the cut.
         let (dram_len, stacks_len) = if bluetooth {
-            (0x7000, 0x14000) // 28 KiB, 80 KiB
+            (0x9000, 0x12000) // 36 KiB, 72 KiB
         } else {
             (0x10000, 0x18000) // 64 KiB, 96 KiB
         };
@@ -252,6 +252,8 @@ mod tests {
         );
         // Bluetooth starts where the reservation ends, not at DRAM_BASE.
         assert_eq!(m.regions[0].origin, DRAM_BASE + BT_RESERVE);
+        assert_eq!(m.regions[1].origin, 0x3ffc_7000);
+        assert_eq!(m.regions[1].length, 72 * 1024);
     }
 
     #[test]

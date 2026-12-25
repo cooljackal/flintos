@@ -712,11 +712,18 @@ test-boards: ## Run each board manifest's invariant tests, one board at a time
 # PORT matters as soon as a second serial device is attached: espflash prompts
 # for a choice, and the harness has no terminal to answer with.
 .PHONY: test-target
+PYTHON ?= python
 test-target: ## Flash and run the on-target self-tests (needs a board attached)
+ifeq ($(APP),bleprobe)
+	$(MAKE) build EXTRA_FEATURES=ble
+	espflash flash $(APP_BIN) $(PORT_ARG) --chip $(ESPFLASH_CHIP) --flash-mode $(FLASH_MODE) --baud $(FLASH_BAUD)
+	$(PYTHON) tools/ble-test.py
+else
 	APP="$(APP)" BOARD="$(BOARD)" DEBUG="$(DEBUG)" PORT="$(PORT)" \
 	FLASH_BAUD="$(FLASH_BAUD)" MONITOR_BAUD="$(MONITOR_BAUD)" \
 	ESPFLASH_CHIP="$(ESPFLASH_CHIP)" FLASH_MODE="$(FLASH_MODE)" \
 	$(BASH) tools/target-test.sh
+endif
 
 ARM_PROBE_SERIAL   ?= 4150325537323116
 ARM_BOOTSEL_SERIAL ?= E0C912D24340

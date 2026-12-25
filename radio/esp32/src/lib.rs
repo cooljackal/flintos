@@ -53,6 +53,8 @@ pub mod calibration;
 pub mod coex;
 pub mod ets_timer;
 pub mod events;
+#[cfg(any(test, feature = "ble"))]
+pub mod gatt;
 pub mod interrupts;
 pub mod net;
 pub mod nvs;

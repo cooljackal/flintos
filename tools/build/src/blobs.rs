@@ -114,12 +114,20 @@ pub(crate) fn link() {
     // already walked past, which reads as a missing library rather than an
     // ordering problem.
     println!("cargo:rustc-link-arg=-Wl,--start-group");
+    let bt = std::env::var_os("CARGO_FEATURE_RADIO_BT").is_some();
+    if bt {
+        assert!(dir.join("libbtdm_app.a").is_file(), "run make blobs to fetch libbtdm_app.a");
+        println!("cargo:rustc-link-arg=-lbtdm_app");
+    }
     for name in ARCHIVES {
         println!("cargo:rustc-link-arg=-l{name}");
     }
     println!("cargo:rustc-link-arg=-Wl,--end-group");
 
     for (name, why) in NOT_LINKED {
+        if bt && *name == "btdm_app" {
+            continue;
+        }
         println!("cargo:warning=build: lib{name}.a fetched but not linked ({why})");
     }
 }

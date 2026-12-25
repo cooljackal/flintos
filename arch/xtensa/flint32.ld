@@ -64,8 +64,8 @@ MEMORY
    * controller and shifts the rest up:
    *
    *   0x3FFB0000  (bt_reserve)  56K   CONFIG_BTDM_RESERVE_DRAM = 0xdb5c
-   *   0x3FFBE000  dram_seg      28K
-   *   0x3FFC5000  task_stacks   80K   <- the reservation is paid for here
+   *   0x3FFBE000  dram_seg      36K
+   *   0x3FFC7000  task_stacks   72K   <- the reservation is paid for here
    *   0x3FFD9000  panic_region   4K
    *   0x3FFDA000  dma_pool       8K
    *   0x3FFDC000  (512B spare up to the bound)
@@ -82,7 +82,7 @@ MEMORY
    * below are exactly what a build without Bluetooth produces.
    *
    * With `radio-bt` the whole map shifts up by 56 KiB to leave the Bluetooth
-   * controller the bottom of DRAM, and `task_stacks` shrinks 96K -> 80K to pay
+   * controller the bottom of DRAM, and `task_stacks` shrinks 96K -> 72K to pay
    * for it. See map.rs for why the cost is the same for BLE, BR/EDR and both
    * at once, and why Wi-Fi alone pays nothing.
    *
@@ -179,6 +179,7 @@ SECTIONS
   .bss (NOLOAD) : ALIGN(4)
   {
     _sbss = ABSOLUTE(.);
+    PROVIDE(_bss_start = _sbss); /* BT controller checks this boundary. */
     *(.bss .bss.*)
     *(.sbss .sbss.*)
     *(COMMON)

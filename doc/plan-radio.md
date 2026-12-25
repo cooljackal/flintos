@@ -322,6 +322,18 @@ during 3.6 rather than after it.
 
 ## Phase 4 — BLE
 
+The probe uses a small Rust peripheral host over the controller's virtual
+HCI. A single unpaired connection and fixed 23-byte ATT MTU fit in bounded
+buffers without adding NimBLE's C runtime and task port. This is a test
+service. Anyone nearby can read or change the one volatile byte. No bonding,
+concurrent Wi-Fi or general GATT API is provided.
+
+Install the pinned blobs and Python `bleak`, then run
+`make test-target APP=bleprobe BOARD=board-m5-core2 PORT=COM3` with a BLE
+adapter. The central checks for the FlintOS name and service UUID, connects,
+reads, writes and checks an uncached read. For a phone, use a GATT browser
+and write one byte with response to `72331d41-5787-4cab-b894-00666c690002`.
+
 | Step | Work | Done when |
 |---|---|---|
 | 4.1 | Bring up the controller blob (`libbtdm_app.a`) | The controller initialises and reports a version. |
@@ -962,7 +974,7 @@ Two consequences, both good:
 That surgery is implemented and behind a feature already — see
 `tools/build/src/map.rs` and `kernel/src/radio.rs`. A `radio-ble` or
 `radio-bt-classic` build reserves the bottom 56 KiB and shifts everything up,
-paying for it out of the task stack pool (96 KiB → 80 KiB); a default or
+paying for it out of the task stack pool (96 KiB → 72 KiB); a default or
 `radio-wifi` build produces byte-for-byte the map that shipped before.
 
 **Configuring it.** Radios are Cargo features, like boards and debug levels:

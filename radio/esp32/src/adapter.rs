@@ -36,6 +36,9 @@
 //! table that has been reused, which is the easier of the two to catch under
 //! a debugger.
 
+#[cfg(all(feature = "ble", target_os = "none"))]
+pub mod bt;
+
 use core::ffi::c_void;
 
 use kernel::dynobj::{self, DynQueue, EventGroup, RecursiveMutex, Semaphore};

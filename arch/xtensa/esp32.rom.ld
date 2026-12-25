@@ -87,6 +87,8 @@ PROVIDE ( crc8_le = 0x4005d0e0 );
 PROVIDE ( _data_end_rom = 0x4000d5c8 );
 PROVIDE ( _data_end_btdm_rom = 0x4000d4f8 );
 PROVIDE ( _data_start_rom = 0x4000d4f8 );
+/* ESP-IDF esp32.rom.newlib-funcs.ld, required by libbtdm_app.a */
+PROVIDE ( strcmp = 0x40001274 );
 PROVIDE ( _data_start_btdm_rom = 0x4000d4f4 );
 PROVIDE ( _data_start_btdm = 0x3ffae6e0);
 PROVIDE ( _data_end_btdm = 0x3ffaff10);
