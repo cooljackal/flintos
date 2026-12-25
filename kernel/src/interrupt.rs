@@ -9,7 +9,7 @@
 //! priority. The top-half closure owns the forwarding — there is no shared
 //! mutable event buffer (the previous `&'static mut` hand-out was UB).
 //!
-//! Handler-table access is guarded by a critical section.
+//! Handler slots are reserved and published atomically.
 
 use crate::arch::cs_with;
 use hal::CpuInt;
@@ -68,6 +68,7 @@ impl Drop for InterruptGuard {
 
 #[derive(Clone, Copy)]
 struct Handler {
+    #[allow(dead_code)]
     irq: u8,
     /// Top-half: runs in the trap context, must be tiny and non-blocking.
     isr: fn(),
@@ -79,40 +80,34 @@ struct Handler {
     iram_safe: bool,
 }
 
-/// The handler table.
-///
-/// Deliberately **not** behind a `Spinlock`, unlike `queue`'s and `timer`'s.
-/// Two of the three readers cannot take one:
-///
-/// - `mask_non_iram_safe` runs immediately before the instruction cache is
-///   switched off. A spinlock spins until the other core releases it, and the
-///   other core is about to be stalled by the same flash operation — so a
-///   contended lock here is not a delay, it is a board that never comes back.
-/// - `dispatch` runs in trap context on either core, on the hot path.
-///
-/// What makes the reads sound is *when* the writes happen: `register` and
-/// `register_iram_safe` are init-time calls, made before the second core is
-/// brought up, and the table is read-only afterwards. Today nothing in the
-/// tree registers at all outside the self-tests.
-///
-/// **This is the one static here whose safety is a timing argument rather than
-/// a lock**, so it is the one to revisit first if a driver ever registers a
-/// handler at runtime. The fix then is not a lock on the read path — it is to
-/// make the table append-only with atomic slots, so a reader either sees a
-/// complete entry or an empty one.
-static mut HANDLERS: [Option<Handler>; MAX_HANDLERS] = [None; MAX_HANDLERS];
+// One slot per CPU input. Readers in the cache-off path cannot wait for
+// a writer on a stalled core. Only the winning writer accesses the payload
+// before publication. Published payloads never change on hardware.
+struct Slot {
+    state: AtomicU32,
+    value: core::cell::UnsafeCell<core::mem::MaybeUninit<Handler>>,
+}
+unsafe impl Sync for Slot {}
+const FREE: u32 = 0;
+const RESERVED: u32 = 1;
+const LIVE: u32 = 2;
 
-/// In IRAM, because two of its callers run with the instruction cache off.
-///
-/// It is three instructions and the optimiser would usually fold it away, but
-/// "usually" is not a placement guarantee — `#[link_section]` says where a
-/// body goes and nothing about a copy inlined into a caller, and at
-/// `opt-level = 1` across a crate boundary the call is real. A flash-resident
-/// copy of even this much is a core that stops fetching.
-#[inline(never)]
-#[cfg_attr(feature = "arch-xtensa", link_section = ".iram1.intr")]
-fn handlers() -> &'static mut [Option<Handler>; MAX_HANDLERS] {
-    unsafe { &mut *core::ptr::addr_of_mut!(HANDLERS) }
+static HANDLERS: [Slot; MAX_HANDLERS] = [const {
+    Slot {
+        state: AtomicU32::new(FREE),
+        value: core::cell::UnsafeCell::new(core::mem::MaybeUninit::uninit()),
+    }
+}; MAX_HANDLERS];
+
+impl Slot {
+    #[inline(always)]
+    fn read(&self) -> Option<Handler> {
+        if self.state.load(Ordering::Acquire) == LIVE {
+            Some(unsafe { (*self.value.get()).assume_init_read() })
+        } else {
+            None
+        }
+    }
 }
 
 /// Register a top-half for `irq`. Returns false if the table is full, or if
@@ -165,46 +160,42 @@ pub fn register_iram_safe(irq: u8, isr: fn()) -> bool {
 }
 
 fn register_inner(irq: u8, isr: fn(), iram_safe: bool) -> bool {
+    install(irq, isr, iram_safe, || true).is_ok()
+}
+
+fn install(
+    irq: u8,
+    isr: fn(),
+    iram_safe: bool,
+    route: impl FnOnce() -> bool,
+) -> Result<(), ConnectError> {
+    let slot = HANDLERS.get(irq as usize).ok_or(ConnectError::Route)?;
     cs_with(|| {
-        let h = handlers();
-        if h.iter().flatten().any(|handler| handler.irq == irq) {
-            crate::debug::log::write(
-                api::debug::log::Level::Error,
-                &format_args!("interrupt::register: irq {} already has a handler", irq),
-            );
-            return false;
+        slot.state
+            .compare_exchange(FREE, RESERVED, Ordering::AcqRel, Ordering::Acquire)
+            .map_err(|_| ConnectError::AlreadyRegistered)?;
+        if !route() {
+            slot.state.store(FREE, Ordering::Release);
+            return Err(ConnectError::Route);
         }
-        for slot in h.iter_mut() {
-            if slot.is_none() {
-                *slot = Some(Handler {
-                    irq,
-                    isr,
-                    iram_safe,
-                });
-                return true;
-            }
+        unsafe {
+            (*slot.value.get()).write(Handler {
+                irq,
+                isr,
+                iram_safe,
+            });
         }
-        crate::debug::log::write(
-            api::debug::log::Level::Error,
-            &format_args!("interrupt::register: handler table full (irq {})", irq),
-        );
-        false
+        slot.state.store(LIVE, Ordering::Release);
+        Ok(())
     })
 }
 
 /// Dispatch a fired IRQ to its top-half. Called from the trap handler with
 /// interrupts already masked, so no extra critical section is taken.
 pub fn dispatch(irq: u8) {
-    let h = handlers();
-    for handler in h.iter().flatten() {
-        if handler.irq == irq {
-            // Mark trap-context execution for the top-half's duration so
-            // blocking primitives it (mis)calls refuse instead of
-            // wedging whatever task this IRQ interrupted (item 11).
-            let _guard = InterruptGuard::enter();
-            (handler.isr)();
-            break;
-        }
+    if let Some(handler) = HANDLERS.get(irq as usize).and_then(Slot::read) {
+        let _guard = InterruptGuard::enter();
+        (handler.isr)();
     }
     clear_pending(irq);
 }
@@ -274,15 +265,8 @@ pub unsafe fn connect_iram_safe(source: u8, handler: fn()) -> Result<CpuInt, Con
 /// Route a peripheral source to a **named** CPU input, take the handler, and
 /// unmask it. The explicit-slot form; [`connect`] picks the input for you.
 ///
-/// Three steps that must happen in this order, and did not have one place to
-/// live: six call sites retyped them, which is how one of them eventually gets
-/// it wrong. The order is load-bearing in both directions —
-///
-/// - unmasking before a handler is registered leaves a window where the
-///   interrupt fires and `dispatch` finds nothing, and for a level-triggered
-///   source that window does not close: it re-enters forever;
-/// - registering before routing is harmless but useless, and reads as though
-///   the route were optional.
+/// Reserve before touching the crossbar. Publish the handler before
+/// unmasking so an immediate interrupt always finds it.
 ///
 /// Enabling the interrupt *at the peripheral* is still the driver's job, and
 /// deliberately separate. A peripheral that raises its line before the kernel
@@ -335,10 +319,6 @@ unsafe fn connect_alloc(
         if !Controller::usable(cpu_int) {
             continue;
         }
-        let taken = cs_with(|| handlers().iter().flatten().any(|h| h.irq == cpu_int));
-        if taken {
-            continue;
-        }
         match unsafe { connect_inner(source, cpu_int, handler, iram_safe) } {
             Ok(()) => return Ok(CpuInt(cpu_int)),
             // The source will not route; no other free input would help.
@@ -361,12 +341,9 @@ unsafe fn connect_inner(
     handler: fn(),
     iram_safe: bool,
 ) -> Result<(), ConnectError> {
-    if !unsafe { Controller::route(source, cpu_int) } {
-        return Err(ConnectError::Route);
-    }
-    if !register_inner(cpu_int, handler, iram_safe) {
-        return Err(ConnectError::AlreadyRegistered);
-    }
+    install(cpu_int, handler, iram_safe, || unsafe {
+        Controller::route(source, cpu_int)
+    })?;
     unsafe { Controller::unmask(cpu_int) };
     Ok(())
 }
@@ -425,7 +402,8 @@ pub fn cache_is_off() -> bool {
 #[link_section = ".iram1.intr"]
 pub unsafe fn dispatch_while_cache_off() {
     let pending = unsafe { Controller::pending_enabled() };
-    for handler in handlers().iter().flatten() {
+    for slot in &HANDLERS {
+        let Some(handler) = slot.read() else { continue };
         if handler.iram_safe && handler.irq < 32 && pending & (1u32 << handler.irq) != 0 {
             (handler.isr)();
         }
@@ -456,7 +434,8 @@ pub unsafe fn mask_non_iram_safe() -> u32 {
     // Deliberately not `cs_with`: the caller is already inside a critical
     // section, and taking another would nest a lock this must not depend on
     // while the cache is about to go away.
-    for handler in handlers().iter().flatten() {
+    for slot in &HANDLERS {
+        let Some(handler) = slot.read() else { continue };
         if handler.iram_safe && handler.irq < 32 {
             keep |= 1u32 << handler.irq;
         }
@@ -483,12 +462,10 @@ pub unsafe fn restore_mask(previous: u32) {
 
 /// Whether `irq` has a handler that promised to be IRAM-safe. Test support.
 pub fn is_iram_safe(irq: u8) -> bool {
-    cs_with(|| {
-        handlers()
-            .iter()
-            .flatten()
-            .any(|h| h.irq == irq && h.iram_safe)
-    })
+    HANDLERS
+        .get(irq as usize)
+        .and_then(Slot::read)
+        .is_some_and(|h| h.iram_safe)
 }
 
 // ── Tests ───────────────────────────────────────────────────────────────────
@@ -575,11 +552,32 @@ mod tests {
 
     /// Empty the whole table so an allocation test starts from a known floor.
     fn clear_all() {
-        cs_with(|| {
-            for slot in handlers().iter_mut() {
-                *slot = None;
-            }
-        });
+        for slot in &HANDLERS {
+            slot.state.store(FREE, Ordering::Release);
+        }
+    }
+
+    #[test]
+    fn rejected_connections_leave_routing_unchanged() {
+        let _s = serial();
+        clear_all();
+        let mut route = 0;
+        assert_eq!(install(7, dummy, false, || false), Err(ConnectError::Route));
+        install(7, dummy, true, || {
+            route = 1;
+            true
+        })
+        .unwrap();
+        assert_eq!(
+            install(7, dummy, false, || {
+                route = 2;
+                true
+            }),
+            Err(ConnectError::AlreadyRegistered)
+        );
+        assert_eq!(route, 1);
+        assert!(is_iram_safe(7));
+        clear_all();
     }
 
     #[test]
@@ -641,12 +639,6 @@ mod tests {
 
     /// Free a slot so tests do not exhaust the table or collide.
     fn clear_for_test(irq: u8) {
-        cs_with(|| {
-            for slot in handlers().iter_mut() {
-                if slot.is_some_and(|h| h.irq == irq) {
-                    *slot = None;
-                }
-            }
-        });
+        HANDLERS[irq as usize].state.store(FREE, Ordering::Release);
     }
 }

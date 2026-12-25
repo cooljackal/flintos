@@ -74,6 +74,26 @@ impl<T, const N: usize> Queue<T, N> {
         }
     }
 
+    // Skip the incomplete final lap when N does not divide the machine
+    // counter range. The predecessor of zero always names slot N - 1.
+    const LAST: usize = usize::MAX - (usize::MAX % N + 1) % N;
+
+    fn next(pos: usize) -> usize {
+        if pos == Self::LAST {
+            0
+        } else {
+            pos + 1
+        }
+    }
+
+    fn distance(tail: usize, head: usize) -> usize {
+        if tail >= head {
+            tail - head
+        } else {
+            (Self::LAST - head) + 1 + tail
+        }
+    }
+
     /// Try to send a message without blocking. `Err(msg)` if the queue is
     /// full — which now also covers the case where the `tail - head` count
     /// says there's room but the physical slot hasn't actually been vacated
@@ -90,7 +110,7 @@ impl<T, const N: usize> Queue<T, N> {
         loop {
             let tail = self.tail.load(Ordering::Acquire);
             let head = self.head.load(Ordering::Acquire);
-            if tail.wrapping_sub(head) >= N {
+            if Self::distance(tail, head) >= N {
                 return Err(msg); // full by count
             }
             let slot = tail % N;
@@ -108,7 +128,7 @@ impl<T, const N: usize> Queue<T, N> {
             }
             if self
                 .tail
-                .compare_exchange_weak(tail, tail + 1, Ordering::AcqRel, Ordering::Acquire)
+                .compare_exchange_weak(tail, Self::next(tail), Ordering::AcqRel, Ordering::Acquire)
                 .is_ok()
             {
                 unsafe { (*self.slots[slot].get()).as_mut_ptr().write(msg) };
@@ -164,7 +184,7 @@ impl<T, const N: usize> Queue<T, N> {
             }
             if self
                 .head
-                .compare_exchange_weak(head, head + 1, Ordering::AcqRel, Ordering::Acquire)
+                .compare_exchange_weak(head, Self::next(head), Ordering::AcqRel, Ordering::Acquire)
                 .is_ok()
             {
                 let msg = unsafe { (*self.slots[slot].get()).as_ptr().read() };
@@ -202,7 +222,7 @@ impl<T, const N: usize> Queue<T, N> {
     pub fn depth(&self) -> u32 {
         let t = self.tail.load(Ordering::Relaxed);
         let h = self.head.load(Ordering::Relaxed);
-        t.wrapping_sub(h) as u32
+        Self::distance(t, h).min(N) as u32
     }
 
     pub const fn capacity(&self) -> u32 {
@@ -219,7 +239,8 @@ impl<T, const N: usize> Queue<T, N> {
         let head = self.head.load(Ordering::Acquire);
         let tail = self.tail.load(Ordering::Acquire);
         if send {
-            tail.wrapping_sub(head) < N && self.state[tail % N].load(Ordering::Acquire) == SLOT_FREE
+            Self::distance(tail, head) < N
+                && self.state[tail % N].load(Ordering::Acquire) == SLOT_FREE
         } else {
             head != tail && self.state[head % N].load(Ordering::Acquire) == SLOT_READY
         }
@@ -421,6 +442,28 @@ pub enum RecvError {
 mod tests {
     extern crate std;
     use super::*;
+
+    #[test]
+    fn counter_rollover_keeps_fifo_and_capacity() {
+        fn check<const N: usize>() {
+            let q = Queue::<usize, N>::new();
+            let last = Queue::<usize, N>::LAST;
+            q.head.store(last, Ordering::Relaxed);
+            q.tail.store(last, Ordering::Relaxed);
+            for n in 0..N {
+                assert_eq!(q.try_send(n), Ok(()));
+                assert_eq!(q.depth(), n as u32 + 1);
+            }
+            assert!(q.try_send(N).is_err());
+            for n in 0..N {
+                assert_eq!(q.try_recv(), Ok(n));
+            }
+            assert_eq!(q.depth(), 0);
+        }
+        check::<1>();
+        check::<3>();
+        check::<4>();
+    }
 
     #[test]
     fn send_recv_roundtrip() {

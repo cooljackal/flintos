@@ -13,14 +13,17 @@
 
 use crate::scheduler::{self, TaskState, MAX_TASKS};
 
-const MAX_WAITERS: usize = 16;
-const MAX_QUEUES: usize = 16;
-const NO_TASK: u32 = u32::MAX;
+// One outstanding wait per task. Byte-sized IDs allow even the worst
+// case (all tasks on one queue or each on its own) without a large table.
+const MAX_WAITERS: usize = MAX_TASKS;
+const MAX_QUEUES: usize = MAX_TASKS;
+const NO_TASK: u8 = u8::MAX;
+const _: () = assert!(MAX_TASKS <= NO_TASK as usize);
 
 #[derive(Clone, Copy)]
 struct WaiterList {
-    send_waiters: [u32; MAX_WAITERS],
-    recv_waiters: [u32; MAX_WAITERS],
+    send_waiters: [u8; MAX_WAITERS],
+    recv_waiters: [u8; MAX_WAITERS],
     send_count: u32,
     recv_count: u32,
 }
@@ -36,9 +39,9 @@ impl WaiterList {
     }
 }
 
-fn push(list: &mut [u32; MAX_WAITERS], count: &mut u32, id: u32) -> bool {
+fn push(list: &mut [u8; MAX_WAITERS], count: &mut u32, id: u32) -> bool {
     if (*count as usize) < list.len() {
-        list[*count as usize] = id;
+        list[*count as usize] = id as u8;
         *count += 1;
         true
     } else {
@@ -61,13 +64,13 @@ fn push(list: &mut [u32; MAX_WAITERS], count: &mut u32, id: u32) -> bool {
 /// the real waiter is the one actually returned here.
 fn pop_first_blocked(
     sched: &mut scheduler::Scheduler,
-    list: &mut [u32; MAX_WAITERS],
+    list: &mut [u8; MAX_WAITERS],
     count: &mut u32,
     expected: TaskState,
 ) -> Option<u32> {
     let n = *count as usize;
     for i in 0..n {
-        let id = list[i];
+        let id = u32::from(list[i]);
         let still_waiting = sched.tasks[id as usize]
             .as_ref()
             .is_some_and(|t| t.state == expected);
@@ -84,12 +87,15 @@ fn pop_first_blocked(
     None
 }
 
-fn contains(list: &[u32; MAX_WAITERS], count: u32, id: u32) -> bool {
-    list[..count as usize].contains(&id)
+fn contains(list: &[u8; MAX_WAITERS], count: u32, id: u32) -> bool {
+    list[..count as usize].contains(&(id as u8))
 }
 
-fn remove(list: &mut [u32; MAX_WAITERS], count: &mut u32, id: u32) {
-    if let Some(pos) = list[..*count as usize].iter().position(|&x| x == id) {
+fn remove(list: &mut [u8; MAX_WAITERS], count: &mut u32, id: u32) {
+    if let Some(pos) = list[..*count as usize]
+        .iter()
+        .position(|&x| u32::from(x) == id)
+    {
         for i in pos + 1..*count as usize {
             list[i - 1] = list[i];
         }
@@ -117,6 +123,15 @@ impl QueueWaiters {
             if self.entries[i].0 == q_addr {
                 return Some(&mut self.entries[i].1);
             }
+        }
+        // A timed-out task stays listed until it resumes. Recycle only
+        // after both lists drain, and always prefer an exact match.
+        if let Some(i) = self.entries[..self.count as usize]
+            .iter()
+            .position(|(_, l)| l.send_count == 0 && l.recv_count == 0)
+        {
+            self.entries[i].0 = q_addr;
+            return Some(&mut self.entries[i].1);
         }
         if (self.count as usize) < self.entries.len() {
             let idx = self.count as usize;
@@ -629,6 +644,27 @@ pub fn is_waiting_anywhere(id: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drained_addresses_are_recycled_without_displacing_live_waiters() {
+        let mut w = QueueWaiters::new();
+        for id in 0..MAX_TASKS {
+            let l = w.find_or_create(id).unwrap();
+            assert!(push(&mut l.recv_waiters, &mut l.recv_count, id as u32));
+        }
+        assert!(w.find_or_create(MAX_TASKS).is_none());
+        let l = w.find(0).unwrap();
+        remove(&mut l.recv_waiters, &mut l.recv_count, 0);
+        for addr in MAX_TASKS..MAX_TASKS * 4 {
+            let l = w.find_or_create(addr).unwrap();
+            assert!(push(&mut l.send_waiters, &mut l.send_count, 0));
+            remove(&mut l.send_waiters, &mut l.send_count, 0);
+        }
+        for id in 1..MAX_TASKS {
+            let l = w.find(id).unwrap();
+            assert!(contains(&l.recv_waiters, l.recv_count, id as u32));
+        }
+    }
 
     #[test]
     fn a_retry_loop_does_not_re_arm_the_full_timeout() {
