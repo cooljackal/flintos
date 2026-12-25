@@ -27,9 +27,7 @@ build = { path = "../../../tools/build" }
 [features]
 # Board, debug level and radio mode are chosen on the command line and passed
 # straight to the kernel (`--features kernel/board-m5-atom-matrix,kernel/debug-level-2`),
-# so this manifest no longer forwards them -- see #120. `pwm` needs an Atom
-# board; the guard for that is a `const` assert in `main.rs` keyed on the
-# board's name, not a feature here.
+# so this manifest no longer forwards them -- see #120. The board supplies the example pin and timer resolution.
 default = ["kernel/debug-level-1"]
 
 # `radio-bt` is the application's: `build::link()` runs in *this* crate's build

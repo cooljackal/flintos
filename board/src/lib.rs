@@ -143,7 +143,19 @@ compile_error!(
 #[cfg(feature = "board-esp32s2")]
 pub mod esp32s2;
 #[cfg(feature = "board-esp32s2")]
-pub use esp32s2::{self as active, console, console_init};
+pub use esp32s2::{
+    self as active, console, console_init, fold_spi_loopback, loopback_spi, pwm,
+    pwm_divider_for, pwm_duty_for_percent, pwm_freq_for, read_pwm_pin, uart_loopback,
+    PwmChannel, PWM_EXAMPLE, SPI_LOOPBACK_PIN,
+};
+
+#[cfg(feature = "esp32-drivers")]
+pub const PWM_EXAMPLE: Option<(u8, u8)> = match active::BOARD.grove {
+    Some(grove) => Some((grove.sda, 13)),
+    None => None,
+};
+#[cfg(feature = "esp32-drivers")]
+pub const SPI_LOOPBACK_PIN: Option<u8> = active::BOARD.selftest.scratch;
 
 const SELECTED: usize = cfg!(feature = "board-esp32s2") as usize
     + cfg!(feature = "board-esp32-wrover") as usize

@@ -15,13 +15,8 @@
 //!
 //! # No wire needed
 //!
-//! UART2 (never UART0 — that is the console) is put in its internal loopback
-//! mode, which routes TX→RX on-chip. The board does the bring-up
-//! (`board::uart_loopback()`): it opens the port on the loopback pads, switches
-//! on the loopback, and drains the spurious byte the receiver latches on
-//! enable. The pins are still routed for real, so bring-up is exercised, but
-//! the data does not depend on an analog pad edge. So this app names no SoC
-//! crate and no physical driver, and holds no mutable statics.
+//! The board loops UART2 on the ESP32 or UART1 on the S2 back
+//! internally. UART0 remains the console. The S2 uses no external pads.
 //!
 //! # Porting to a real link
 //!
@@ -47,10 +42,6 @@ fn main() {
 }
 
 fn run() {
-    // The board opens UART2 in internal loopback on its free pads, drains the
-    // enable-time spurious byte, and hands back a byte stream. A board that
-    // declares no loopback pads returns an error rather than routing onto
-    // something.
     let uart = match board::uart_loopback() {
         Ok(uart) => uart,
         Err(e) => {
@@ -63,7 +54,7 @@ fn run() {
         }
     };
 
-    api::log_info!("UART2 internal loopback");
+    api::log_info!("UART internal loopback");
 
     let mut round = 0u8;
     loop {

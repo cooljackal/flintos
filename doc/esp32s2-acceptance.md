@@ -28,6 +28,10 @@ pins free. A panic or watchdog test intentionally resets the board.
 | `panic-test` | Retained panic record after watchdog recovery | Reflash the default image to exit the reset loop |
 | `usb-test` | Disconnected endpoint configuration, stall and clear, 32 cancellation cycles with both TX FIFOs reclaimed, RX arming and serial service startup | Native USB D−/D+ on GPIO19/20. Host enumeration and CDC echo remain unverified. UART0 stays on the bridge |
 
+The standalone `uartecho` example uses UART1 internal loopback. Both `pwm`
+and `spitxrx` drive GPIO1. Leave that pad unconnected before flashing either
+example. PWM uses ten-bit resolution and SPI2 keeps its clock internal.
+
 For watchdog checks, build and flash `APP=demo` with either
 `EXTRA_FEATURES=watchdog-test-kernel` or `EXTRA_FEATURES=watchdog-test-idle`.
 The observed reset causes were 7 and 8 respectively. Return to the default

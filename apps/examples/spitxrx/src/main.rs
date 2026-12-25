@@ -14,13 +14,9 @@
 //!
 //! # No wire needed
 //!
-//! MOSI and MISO are both routed to one free pad through the GPIO matrix, so
-//! every byte clocked out arrives back on MISO — the same trick
-//! `apps/tests/spidma` and the on-target self-tests use. The board does both
-//! halves: `board::loopback_spi()` opens SPI2 on three distinct pads (as `init`
-//! wants), and `board::fold_spi_loopback()` then folds MISO onto the MOSI pad.
-//! So this app names no SoC crate and no physical driver, and holds no
-//! mutable statics.
+//! The board routes MOSI and MISO to one free pad. The ESP32 opens
+//! three pads before folding the signals. The S2 routes both signals to
+//! GPIO1 at startup and keeps SCK internal. Leave the data pad open.
 //!
 //! # Porting to a real device
 //!
@@ -47,24 +43,12 @@ fn main() {
 }
 
 fn run() {
-    // The loopback needs a free pad for the data plus two spares. A board that
-    // declares none cannot run this; say so rather than routing onto something.
-    let Some(pads) = board::loopback_pads() else {
-        api::log_error!(
-            "this board declares no free loopback GPIOs; \
-             build for board-esp32-devkitc"
-        );
+    let Some(pin) = board::SPI_LOOPBACK_PIN else {
+        api::log_error!("this board declares no loopback pad");
         task::exit();
     };
+    api::log_info!("SPI2 looped MOSI->MISO on GPIO{}", pin);
 
-    api::log_info!(
-        "SPI2 looped MOSI->MISO on GPIO{}, SCK on GPIO{}",
-        pads.scratch,
-        pads.aux.0
-    );
-
-    // The board opens SPI2 on the loopback pads (three distinct pins, as `init`
-    // wants). No `new(base)`, no `init`, no mutable statics here any more.
     let bus = match board::loopback_spi() {
         Ok(bus) => bus,
         Err(e) => {
@@ -73,10 +57,6 @@ fn run() {
         }
     };
 
-    // Fold MISO onto the MOSI pad through the matrix to make the on-chip
-    // loopback: `init` refuses two signals on one pad, so the board does this
-    // after bring-up. Routing is safe (ownership of the pad is the proof, #111),
-    // so the app just asks the board for it.
     if let Err(e) = board::fold_spi_loopback() {
         api::log_error!("could not fold MISO onto the MOSI pad: {:?}", e);
         task::exit();

@@ -2,18 +2,17 @@
 //! LEDC timer 0, channel 0, ten-bit resolution, matrix output 79.
 use super::{read, reset, write, BusError, BusResult};
 const BASE: usize = 0x3f419000;
+/// 80 MHz APB with eight fractional and ten counter bits.
+pub fn divider_for(hz: u32) -> Option<u32> {
+    let div = (20_000_000 + hz / 2).checked_div(hz)?;
+    (256..=0x3ffff).contains(&div).then_some(div)
+}
 pub struct Pwm(());
 impl Pwm {
     /// # Safety
     /// Caller exclusively owns LEDC and serialises clock changes.
     pub unsafe fn start(hz: u32) -> BusResult<Self> {
-        if hz == 0 {
-            return Err(BusError::InvalidConfig);
-        }
-        let div = (20_000_000 + hz / 2) / hz;
-        if !(256..=0x3ffff).contains(&div) {
-            return Err(BusError::InvalidConfig);
-        }
+        let div = divider_for(hz).ok_or(BusError::InvalidConfig)?;
         reset(1 << 11);
         write(BASE + 0xd0, 1);
         write(BASE + 0xa0, (1 << 25) | (div << 4) | 10);

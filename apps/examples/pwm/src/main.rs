@@ -20,14 +20,8 @@
 //!
 //! # The pin
 //!
-//! The Grove port's SDA line. It is a connector with nothing on it unless you
-//! plugged something in — **if you have, unplug it before running this**, since
-//! the app drives the line. It is not the IMU's bus (GPIO 25/21) and not the
-//! LED (GPIO 27).
-//!
-//! GPIO 12 would have been the obvious alternative, being the onboard IR LED,
-//! but it is a strapping pin: held high at reset it selects a flash voltage
-//! that can brick the module. Not a pin to drive during bring-up.
+//! Leave the example pin free. The Atom boards drive Grove SDA and
+//! the ESP32-S2 drives GPIO1.
 //!
 //! Next: the porting templates — `imu` (I²C), `spitxrx` (SPI) or `uartecho`
 //! (UART). They are peers; pick the bus your device speaks.
@@ -37,35 +31,15 @@
 
 use api::task::{self, Task};
 
-// The board owns the LEDC bring-up (`board::pwm`) and the pin read-back
-// (`board::read_pwm_pin`). Manifest facts an app reads directly still come from
-// `kernel::board::active`.
-use kernel::board::active as manifest;
-
-// The board is selected with `--features kernel/board-...` now, not an
-// application feature, so this guard keys on a board fact -- the board's own
-// name -- rather than a feature this crate no longer declares. Only the Atom
-// boards route the Grove port's SDA pin this app drives; both report a name
-// with "ATOM" in it, and no other board does.
-const _: () = assert!(
-    manifest::BOARD.grove.is_some(),
-    "`pwm` drives the Grove port's SDA pin, which only the M5Stack Atom boards \
-     declare.\n\n\tmake flash APP=pwm BOARD=board-m5-atom-matrix\n\n\
-     To run it elsewhere, give that board's manifest a `grove: Some(GrovePort {{ .. }})`."
-);
-
 kernel::flint_app!(main, abi = 2);
 
-/// The pin LEDC drives and the app reads back, from the board's Grove port.
-const PWM_GPIO: u8 = match manifest::BOARD.grove {
-    Some(grove) => grove.sda,
-    None => 0,
-};
-
-/// 5 kHz at 13-bit — the combination every ESP32 PWM example uses, so it is
-/// the one most easily compared against another implementation.
 const FREQ_HZ: u32 = 5_000;
-const RES_BITS: u8 = 13;
+const EXAMPLE: (u8, u8) = match board::PWM_EXAMPLE {
+    Some(config) => config,
+    None => panic!("pwm requires an Atom board or ESP32-S2 with its example pad free"),
+};
+const PWM_GPIO: u8 = EXAMPLE.0;
+const RES_BITS: u8 = EXAMPLE.1;
 
 /// Samples per measurement. Deliberately not a multiple of the PWM period, so
 /// sampling cannot lock to one phase and read the same point every time.

@@ -59,7 +59,7 @@ led-matrix = { path = "../lib/led-matrix" }
 # silently ignored the way the old `FLINT_BOARD` env var in
 # `.cargo/config.toml` was (nothing ever read it).
 [features]
-board-esp32s2 = ["dep:api", "dep:soc-esp32s2", "dep:esp32s2-uart", "dep:esp32s2-flash", "dep:esp32s2-io"]
+board-esp32s2 = ["dep:api", "dep:spi-bus", "dep:soc-esp32s2", "dep:esp32s2-uart", "dep:esp32s2-flash", "dep:esp32s2-io"]
 # No default board, deliberately. A default is a board you flash without
 # choosing it, and the one that used to be here was the least tested board in
 # the tree -- `make flash` with no argument built for hardware nobody had held.
