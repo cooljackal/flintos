@@ -72,7 +72,7 @@ See [S2 hardware checks](doc/esp32s2-acceptance.md) for setup and limits.
 | Cryptographic hardware RNG | ✅ | 🚧 Activity only | — |
 | On-chip touch pads | 🚧 Raw measurements | ⛔ | — |
 | Wi-Fi | 🚧 [Station mode][#68] | ⛔ | — |
-| Bluetooth LE | 🚧 [Controller groundwork](https://github.com/cooljackal/flintos/issues/66) | — | — |
+| Bluetooth LE | 🚧 [Advertising and GATT probe](https://github.com/cooljackal/flintos/issues/66) | — | — |
 | Ethernet MAC | ⛔ [#70](https://github.com/cooljackal/flintos/issues/70) | — | — |
 | SD/SDIO controller | ⛔ | — | — |
 | SD card over SPI | ⛔ [#28](https://github.com/cooljackal/flintos/issues/28) | ⛔ | ⛔ |

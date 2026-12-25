@@ -10,31 +10,10 @@
 //! `libcoexist.a`, and these nineteen entries are how the Wi-Fi driver asks it
 //! for a slot, tells it a channel changed, and reads back the schedule.
 //!
-//! FlintOS runs one radio today — BLE is #66 and nothing brings up the
-//! controller — so there is nothing to arbitrate. Both references answer that
-//! case the same way, and neither by leaving the entries null: esp-idf's
-//! `esp_adapter.c` and NuttX's `esp32_wifi_adapter.c` each wrap every one in
-//! `#if CONFIG_SW_COEXIST_ENABLE` and, in the `#else`, return zero, return
-//! NULL, or do nothing.
-//!
-//! So **these are not stubs**. They are the arm of a conditional that both
-//! references compile when coexistence is off, transcribed rather than
-//! invented. `0` from `_coex_init` is `ESP_OK` — the driver is being told
-//! coexistence started fine, which is true, because there is no second radio
-//! for it to fail to arbitrate with.
-//!
-//! # What changes when BLE lands
-//!
-//! Every function here becomes a call into `libcoexist.a`: `coex_init`,
-//! `coex_enable`, `coex_wifi_request` and so on are already in the archive
-//! this crate links. That is the whole change — the signatures below are the
-//! archive's, so the bodies get a call and the module doc loses this section.
-//!
-//! Until then, the danger worth naming: **if the Bluetooth controller is ever
-//! started without these being wired up, the two radios will transmit over
-//! each other.** The symptom is packet loss on both, under load, with nothing
-//! in either driver's logs. `radio-bt` is the feature that would do it, and
-//! `kernel::radio` is where that gate lives.
+//! The BLE probe and the station run in separate images. For that case
+//! ESP-IDF esp_adapter.c and NuttX esp32_wifi_adapter.c use the branches
+//! with CONFIG_SW_COEXIST_ENABLE disabled. The BLE-only grant lives in
+//! phy.rs. Concurrent operation would require the coexistence scheduler.
 
 use core::ffi::c_void;
 

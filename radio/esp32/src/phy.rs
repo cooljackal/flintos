@@ -50,22 +50,6 @@
 //!   needs eighteen of them. [`CalibrationMode::Partial`] is the right
 //!   decision and the store is the right idea; the log is the wrong shape.
 
-/// Call `coex_bt_high_prio` on the enable that takes the reference count up.
-///
-/// **Off: it stops the scan cycle dead.** esp-idf calls it on every such
-/// enable (`phy_init.c:242`), on the ESP32 branch, outside any
-/// `CONFIG_BT_ENABLED` guard, and the reason to try it was good — the packet
-/// traffic arbiter sits between the two basebands and does not consult
-/// whether Bluetooth was ever built in. On this tree it makes things worse:
-/// scan 1 completes and scans 2 through 8 produce no `SCAN_DONE` at all.
-///
-/// Nothing new is linked either way — `libnet80211.a` already imports the
-/// symbol and `librtc.a` defines it — so this is the call and not the link,
-/// which is what separates it from the `esp_wifi_internal_reg_rxcb` attempt.
-/// The likely reason is that esp-idf reaches it with the coexistence
-/// subsystem initialised, and `crate::coex` is nineteen stubs.
-const COEX_HIGH_PRIO: bool = false;
-
 use crate::calibration::{CalibrationMode, CAL_DATA_LEN};
 // `calibration::load`/`save_or_reset` and `Invalid` are named only by the
 // target-only halves below, which is why they are imported there.
@@ -213,6 +197,13 @@ pub unsafe fn version_str() -> &'static str {
     }
 }
 
+// ESP-IDF v4.4 phy_init.c grants BT priority after calibration. On Core2,
+// skipping it lets every HCI command succeed without a visible advertisement.
+// Keep Wi-Fi scans on their existing path. Concurrent radios need a scheduler.
+fn grant_bt_priority(mask: u32, taking_it_up: bool) -> bool {
+    taking_it_up && mask & soc_esp32::dport::RADIO_CLK_BT != 0
+}
+
 /// Bring the PHY up, or take another reference to an already-running one.
 ///
 /// The first call does the expensive part: it loads a stored calibration if
@@ -244,7 +235,7 @@ pub unsafe fn enable(mask: u32) -> Result<(), PhyError> {
         // (`phy 1 on, 0 off` across three scans), so this branch does not run
         // and neither does the store. It becomes real work the moment
         // something cycles the PHY — modem sleep, or BLE sharing it.
-        if taking_it_up {
+        if grant_bt_priority(mask, taking_it_up) {
             unsafe { coex_bt_high_prio() };
         }
         return Ok(());
@@ -254,13 +245,7 @@ pub unsafe fn enable(mask: u32) -> Result<(), PhyError> {
     match result {
         Ok(()) => {
             STATE.with(|s| s.registered = true);
-            // Last in the sequence, as esp-idf has it: after the calibration
-            // branch, inside the reference-count-was-zero arm
-            // (`phy_init.c:242`). The ESP32's packet traffic arbiter sits
-            // between the two basebands and does not consult whether
-            // Bluetooth was ever built in, which is why esp-idf calls this
-            // unconditionally on this target.
-            if COEX_HIGH_PRIO && taking_it_up {
+            if grant_bt_priority(mask, taking_it_up) {
                 unsafe { coex_bt_high_prio() };
             }
             Ok(())
@@ -440,6 +425,15 @@ pub fn refs() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grant_priority_only_on_bluetooth_power_up() {
+        use soc_esp32::dport::{RADIO_CLK_BT, RADIO_CLK_WIFI};
+        assert!(grant_bt_priority(RADIO_CLK_BT, true));
+        assert!(!grant_bt_priority(RADIO_CLK_BT, false));
+        assert!(!grant_bt_priority(RADIO_CLK_WIFI, true));
+        assert!(!grant_bt_priority(RADIO_CLK_WIFI, false));
+    }
 
     #[test]
     fn the_mac_lands_where_the_struct_keeps_it() {
