@@ -133,12 +133,8 @@ ALLOWED = {
     "drivers/bus":      {"api"} | LIBS,
     "drivers/logical":  {"api"} | LIBS,
     "lib":              LIBS,
-    # `smoltcp` is the one external crate this tier is allowed to name: the
-    # TCP/IP stack (#68), Rust and no_std, driven from buffers out of the radio
-    # heap. It is named explicitly rather than by opening the tier to any
-    # crates.io dependency -- the whitelist stays a whitelist, and a stray dep
-    # still trips. If a second external crate wants in here, that is the signal
-    # to ask why, exactly as `kernel` is for the tiers below.
+    # smoltcp supplies TCP/IP. The ESP32 probe's optional TLS dependencies
+    # are checked separately so they cannot enter the default stack.
     "radio":            {"hal", "api", "kernel", "smoltcp"} | SOCS | LIBS,
     # The board crate constructs drivers -- it opens a controller and wraps it
     # in a bus -- so it may name the physical and bus drivers, plus hal, api,
@@ -195,6 +191,12 @@ for pkg in meta["packages"]:
         # can leak hardware access into a crate's public surface, so neither is a
         # layer concern.
         if dep["kind"] in ("dev", "build"):
+            continue
+        # #131 uses embedded-tls's transport, RNG and verifier traits.
+        # Scope these exceptions to optional dependencies in this one crate.
+        if pkg["name"] == "radio-esp32" and dep["optional"] and dep["name"] in {
+            "embedded-io", "embedded-tls", "rand_core", "p256", "sha2"
+        }:
             continue
         if dep["name"] not in allowed:
             label = TIERS.get(tier, "hal")

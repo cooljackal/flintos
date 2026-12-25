@@ -29,10 +29,10 @@ use hal::types::Priority;
 kernel::flint_app!(main, abi = 2);
 
 fn main() {
-    let _ = Task::new("wificonnect", run)
+    Task::new("wificonnect", run)
         .priority(Priority::Normal(2))
-        .stack(16384)
-        .spawn();
+        .stack(if cfg!(feature = "https") { 32768 } else { 16384 })
+        .spawn().expect("network task stack");
 }
 
 /// The network to join, from the environment at build time. `None` if unset.
@@ -121,7 +121,16 @@ fn run() {
         || CONNECTED.load(core::sync::atomic::Ordering::SeqCst),
         20_000,
     ) {
+        #[cfg(not(feature = "https"))]
         let mut first = true;
+        #[cfg(feature = "https")]
+        let result = radio_esp32::net::https_probe(45_000).map(|p| {
+            if let Ok(line) = core::str::from_utf8(&p.resp[..p.resp_len]) {
+                api::log_info!("[net] HTTPS {:?}", line.lines().next());
+            }
+            p
+        });
+        #[cfg(not(feature = "https"))]
         let result = radio_esp32::net::dns_tcp_service("example.com", 80, 20_000, |p| {
             if first {
                 first = false;

@@ -12,7 +12,11 @@ use hal::types::{Priority, TaskId};
 
 use crate::scheduler::{self, TaskState};
 
-const MAX_STACK_SIZE: u32 = 16384;
+const MAX_STACK_SIZE: u32 = if cfg!(feature = "large-task-stacks") {
+    32 * 1024
+} else {
+    16 * 1024
+};
 
 /// Smallest stack a task may request.
 ///

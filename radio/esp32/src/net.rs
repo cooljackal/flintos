@@ -477,8 +477,32 @@ pub fn dns_tcp_probe(host: &str, port: u16, timeout_ms: u64) -> Result<Probe, &'
 /// Keep the interface and DHCP client alive while `keep` returns true.
 /// Called immediately after the probe and at each gateway refresh.
 #[cfg(target_os = "none")]
-pub fn dns_tcp_service(host: &str, port:u16, timeout_ms:u64, mut keep:impl FnMut(&Probe)->bool)
-    -> Result<Probe, &'static str> {
+pub fn dns_tcp_service(
+    host: &str,
+    port: u16,
+    timeout_ms: u64,
+    keep: impl FnMut(&Probe) -> bool,
+) -> Result<Probe, &'static str> {
+    service(host, port, timeout_ms, keep, false)
+}
+
+#[cfg(all(feature = "https", any(target_os = "none", test)))]
+mod tls;
+
+/// Fetch the pinned test site over TLS 1.3. Requires an associated station.
+#[cfg(all(feature = "https", target_os = "none"))]
+pub fn https_probe(timeout_ms: u64) -> Result<Probe, &'static str> {
+    service(tls::HOST, 443, timeout_ms, |_| false, true)
+}
+
+#[cfg(target_os = "none")]
+fn service(
+    host: &str,
+    port: u16,
+    timeout_ms: u64,
+    mut keep: impl FnMut(&Probe) -> bool,
+    _secure: bool,
+) -> Result<Probe, &'static str> {
     use core::fmt::Write as _;
     use smoltcp::iface::{Config, Interface, SocketSet, SocketStorage};
     use smoltcp::socket::{dhcpv4, dns, tcp};
@@ -631,6 +655,17 @@ pub fn dns_tcp_service(host: &str, port:u16, timeout_ms:u64, mut keep:impl FnMut
                 if tcp_sock.may_send() {
                     probe.connected = true;
                     api::log_info!("[net] TCP connected; sending request");
+                    #[cfg(feature = "https")]
+                    if _secure {
+                        let stream = tls::Stream {
+                            iface: &mut iface, device: &mut device, sockets: &mut sockets,
+                            handle: tcp_h, deadline: start.saturating_add(timeout_ms),
+                        };
+                        probe.resp_len = tls::get(stream, req, &mut probe.resp)?;
+                        sockets.get_mut::<tcp::Socket>(tcp_h).close();
+                        iface.poll(now(), &mut device, &mut sockets);
+                        break;
+                    }
                     let _ = tcp_sock.send_slice(req);
                     phase = Phase::Exchanging;
                 }

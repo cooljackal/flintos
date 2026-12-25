@@ -29,6 +29,7 @@ default = ["kernel/debug-level-1"]
 # See wifiscan: link Espressif's archives. Off by default; the useful build is
 #     FLINT_WIFI_SSID=.. FLINT_WIFI_PASS=.. make flash APP=wificonnect BOARD=.. EXTRA_FEATURES=blobs
 blobs = []
+https = ["blobs", "radio-esp32/https", "kernel/large-task-stacks"]
 
 # Board, debug level and radio mode are chosen on the command line and passed
 # straight to the kernel (`--features kernel/board-esp32-devkitc,kernel/debug-level-2`),

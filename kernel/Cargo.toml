@@ -94,6 +94,8 @@ esp32-crypto = { path = "../drivers/physical/esp32/crypto", optional = true }
 crypto = { path = "../lib/crypto", optional = true }
 
 [features]
+# Allow trusted tasks to request up to 32 KiB within the same stack pool.
+large-task-stacks = []
 soc-esp32s2 = ["dep:board", "dep:soc-esp32s2", "dep:esp32s2-rng"]
 board-esp32s2 = ["arch-xtensa", "soc-esp32s2", "board/board-esp32s2"]
 # Board selection forwards straight through to `board` (see board/src/lib.rs

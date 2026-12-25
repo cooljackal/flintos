@@ -679,7 +679,7 @@ check-names: ## Enforce the package naming and layout convention
 .PHONY: test-host
 test-host: test-boards ## Run host-side unit tests (every board manifest included)
 	cargo test -p kernel --no-default-features --target $(HOST_TARGET) --features board-esp32s2
-	cargo test $(HOST_SELECT) --target $(HOST_TARGET) $(HOST_BOARD_FEATURES)
+	cargo test $(HOST_SELECT) --target $(HOST_TARGET) $(HOST_BOARD_FEATURES) --features radio-esp32/https
 	cargo test -p kernel --no-default-features --target $(HOST_TARGET) \
 		--features board-raspberry-pi-pico,task-isolation
 ifdef WINDOWS

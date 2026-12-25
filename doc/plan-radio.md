@@ -913,7 +913,27 @@ Two smaller things, still open:
 | 6.2 | Wire the MAC to smoltcp's device trait | Frames move in both directions. |
 | 6.3 | DHCP | The device gets a lease. |
 | 6.4 | DNS, then TCP | A name resolves; a socket connects. |
-| 6.5 | TLS — only if someone actually needs HTTPS | Deferred by default. It is a large dependency for a use case nobody has asked for yet. |
+| 6.5 | Optional TLS 1.3 client (#131) | Core2 fetched `https://example.com/` and received HTTP 200. |
+
+Run `make flash APP=wificonnect BOARD=board-m5-core2 PORT=COM3 EXTRA_FEATURES=https`
+with the normal local Wi-Fi settings and blobs. The probe uses embedded-tls
+over the connected smoltcp socket, with 17,664 bytes of radio heap for
+records and a 32 KiB task stack. The opt-in stack limit uses the existing
+pool. Other builds retain the 16 KiB limit.
+
+The probe trusts one P-256 public key for `example.com`. It verifies the
+server's signature over the TLS handshake and needs no wall clock. It does
+not validate certificate chains or dates. A key change or a different CDN
+key will stop the request. To refresh the pin, verify the host and chain
+on a trusted PC, then export the uncompressed key from that same leaf
+certificate and update `KEY` in `radio/esp32/src/net/tls.rs`.
+
+```sh
+openssl s_client -connect example.com:443 -servername example.com \
+  -verify_hostname example.com -verify_return_error -tls1_3 \
+  -sigalgs ECDSA+SHA256 -showcerts </dev/null >chain.pem &&
+openssl x509 -in chain.pem -pubkey -noout | openssl pkey -pubin -text -noout
+```
 
 ---
 
