@@ -60,6 +60,7 @@ export default defineConfig({
 						{ label: 'Debug levels', slug: 'users/debug-levels' },
 						{ label: 'Troubleshooting', slug: 'users/troubleshooting' },
 						{ label: 'Upgrading', slug: 'users/upgrading' },
+						{ label: 'Flash encryption and secure boot', slug: 'users/flash-security' },
 					],
 				},
 				{
