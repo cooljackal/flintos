@@ -12,6 +12,8 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+esp32s2-io = { path = "../../../drivers/physical/esp32s2/io" }
+esp32s2-uart = { path = "../../../drivers/physical/esp32s2/uart" }
 kvstore = { path = "../../../lib/kvstore" }
 esp32s2-flash = { path = "../../../drivers/physical/esp32s2/flash" }
 kernel = { path = "../../../kernel", default-features = false }
@@ -25,5 +27,6 @@ soc-esp32s2 = { path = "../../../soc/esp32s2" }
 build = { path = "../../../tools/build" }
 
 [features]
+serial-test = []
 panic-test = []
 flash-test = []

@@ -393,6 +393,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "esp32s2-io"
+version = "0.1.0"
+dependencies = [
+ "hal",
+ "soc-esp32s2",
+]
+
+[[package]]
 name = "esp32s2-rng"
 version = "0.1.0"
 dependencies = [
@@ -875,6 +883,8 @@ dependencies = [
  "board",
  "build",
  "esp32s2-flash",
+ "esp32s2-io",
+ "esp32s2-uart",
  "hal",
  "kernel",
  "kvstore",

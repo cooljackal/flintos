@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "esp32s2-io"
+publish = false
+version.workspace = true
+edition.workspace = true
+description = "esp32s2-io support for FlintOS"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hal = { path = "../../../../hal" }
+soc-esp32s2 = { path = "../../../../soc/esp32s2" }

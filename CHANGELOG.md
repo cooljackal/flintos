@@ -25,7 +25,11 @@ A kernel that provides a different one refuses to build and points here.
   `make build APP=hello BOARD=board-esp32s2`. This single-core LX7 target
   shares the Xtensa context layout and uses interrupt masking for atomics.
   It supports timer-group watchdogs, a polled UART console, random samples
-  and the default NVS partition. Run `APP=s2-selftest` for kernel checks.
+  and the default NVS partition. Run `APP=s2-selftest` for kernel, DMA,
+  UART1 loopback and PWM checks. With `EXTRA_FEATURES=serial-test`, send
+  `S2RX` at 115200 when prompted with `SEND NOW`. The test temporarily
+  drives UART0 TX as GPIO, PWM and SPI2 MOSI with pad loopback, so the
+  serial capture includes binary data. Disconnect other loads on TX.
   The optional `flash-test` writes a marker in a blank final NVS sector.
 
 - **Core2 feedback** (#153, #155). Use `board::active::set_green_led` and

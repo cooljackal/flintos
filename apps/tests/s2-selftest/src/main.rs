@@ -106,6 +106,102 @@ fn run() {
     log_info!("PASS DMA copies and guard word");
     #[cfg(feature = "flash-test")]
     check_flash();
+    use hal::stream::ByteStream;
+    let port = unsafe { esp32s2_uart::Port::uart1(115200, true).unwrap() };
+    let pattern = [0, 0xff, 0x55, 0xaa, 0x81, 0x42];
+    assert_eq!(port.write(&pattern), pattern.len());
+    let mut rx = [0; 6];
+    let mut count = 0;
+    for _ in 0..100000 {
+        count += port.read(&mut rx[count..]);
+        if count == rx.len() {
+            break;
+        }
+    }
+    assert_eq!(rx, pattern);
+    log_info!("PASS UART1 internal loopback");
+    let mut pwm = unsafe { esp32s2_io::pwm::Pwm::start(1000).unwrap() };
+    for duty in [256, 768, 0] {
+        pwm.set(duty).unwrap();
+        sleep_ms(4);
+        assert_eq!(pwm.duty(), duty);
+        let start = pwm.count();
+        assert!((0..1000).any(|_| pwm.count() != start));
+    }
+    log_info!("PASS PWM counter and duty readback");
+    #[cfg(feature = "serial-test")]
+    {
+        let pin = esp32s2_io::Pin::new(44).unwrap();
+        let mut states = 0;
+        let mut data = [0; 4];
+        let mut n = 0;
+        log_info!("SEND NOW");
+        for _ in 0..2000000 {
+            states |= 1 << u32::from(pin.high());
+            n += esp32s2_uart::CONSOLE.read(&mut data[n..]);
+            if n == 4 {
+                break;
+            }
+        }
+        assert_eq!(data, *b"S2RX");
+        assert_eq!(states, 3);
+        log_info!("PASS GPIO44 transitions and console RX");
+        // Borrow the already driven UART TX pad only while the console is quiet.
+        sleep_ms(25);
+        let tx = esp32s2_io::Pin::new(43).unwrap();
+        let gpio = 0x3f404000usize;
+        let regs = [
+            0x3f409004 + 43 * 4,
+            gpio + 0x554 + 43 * 4,
+            gpio + 0x154 + 109 * 4,
+            gpio + 0x74 + 43 * 4,
+        ];
+        let read = |a: usize| unsafe { (a as *const u32).read_volatile() };
+        let write = |a: usize, v: u32| unsafe { (a as *mut u32).write_volatile(v) };
+        let saved = regs.map(read);
+        let en = read(gpio + 0x2c) & (1 << 11);
+        let old = read(gpio + 0x10) & (1 << 11);
+        unsafe { tx.route(Some(256), false, false).unwrap() };
+        let mut levels = 0;
+        for high in [false, true] {
+            tx.set(high).unwrap();
+            for _ in 0..100 {
+                core::hint::spin_loop()
+            }
+            levels = (levels << 1) | u32::from(tx.high());
+        }
+        unsafe { tx.route(Some(79), false, false).unwrap() };
+        pwm.set(512).unwrap();
+        let mut edges = 0;
+        let mut last = tx.high();
+        let t = soc_esp32s2::micros();
+        while soc_esp32s2::micros() - t < 10000 {
+            let state = tx.high();
+            edges += u32::from(state != last);
+            last = state;
+        }
+        pwm.set(0).unwrap();
+        use hal::bus::PhysicalTransfer;
+        let spi = unsafe { esp32s2_io::spi::Spi::start() };
+        unsafe {
+            tx.route(Some(110), false, false).unwrap();
+            tx.connect_input(109)
+        }
+        let mut response = [0; 6];
+        let result = spi.exchange(&pattern, &mut response);
+        tx.set(old != 0).unwrap();
+        for (a, v) in regs.into_iter().zip(saved) {
+            write(a, v)
+        }
+        write(gpio + if en == 0 { 0x34 } else { 0x30 }, 1 << 11);
+        sleep_ms(5);
+        log_info!("GPIO {} PWM edges {} SPI {:?}", levels, edges, response);
+        assert_eq!(levels, 1);
+        assert!((16..=22).contains(&edges));
+        result.unwrap();
+        assert_eq!(response, pattern);
+        log_info!("PASS pad output, PWM edges and SPI2 loopback");
+    }
     log_info!("S2 PASS");
 }
 

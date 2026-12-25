@@ -26,7 +26,7 @@ pub fn console_init() -> bool {
     true
 }
 pub fn console() -> Option<&'static dyn hal::stream::ByteStream> {
-    Some(&esp32s2_uart::Console)
+    Some(&esp32s2_uart::CONSOLE)
 }
 
 use hal::bus::{BusConfig, BusDevice, BusKind, BusMapping, PeripheralMapping};
