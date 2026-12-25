@@ -21,10 +21,14 @@
 # substitute its own detection, which happens to agree on the runner and so
 # would hide the override rather than honour it.
 HOST_TARGET     ?= $(shell rustc --print host-tuple)
-XTENSA_TARGET   := xtensa-esp32-none-elf
+# Keep the full check matrix independent of the selected application board.
+LX6_TARGET      := xtensa-esp32-none-elf
+S2_TARGET       := xtensa-esp32s2-none-elf
+XTENSA_TARGET   := $(LX6_TARGET)
 ARM_TARGET      := thumbv6m-none-eabi
 ESP_TOOLCHAIN   := esp
-CARGO           := cargo +$(ESP_TOOLCHAIN)
+ESP_CARGO       := cargo +$(ESP_TOOLCHAIN)
+CARGO           := $(ESP_CARGO)
 
 # Windows detection, which is not just `$(OS)`.
 #
@@ -249,9 +253,16 @@ COMMA          := ,
 # every app manifest (#120). EXTRA_FEATURES is appended verbatim, so it carries
 # whatever the app still owns (self-test, blobs, watchdog-test-*, radio-bt) or a
 # further kernel feature (`kernel/radio-ble`).
-APP_FEATURES   := kernel/$(BOARD),kernel/$(DEBUG)$(if $(EXTRA_FEATURES),$(COMMA)$(EXTRA_FEATURES))
+BUILD_APP := $(APP)
+BUILD_FEATURES := $(EXTRA_FEATURES)
+# The LX6 demo embeds its tests. S2 runs them as a standalone image.
+ifeq ($(BOARD):$(APP):$(EXTRA_FEATURES),board-esp32s2:demo:self-test)
+BUILD_APP := s2-selftest
+BUILD_FEATURES :=
+endif
+APP_FEATURES   := kernel/$(BOARD),kernel/$(DEBUG)$(if $(BUILD_FEATURES),$(COMMA)$(BUILD_FEATURES))
 ifeq ($(BOARD),board-esp32s2)
-XTENSA_TARGET := xtensa-esp32s2-none-elf
+XTENSA_TARGET := $(S2_TARGET)
 ESPFLASH_CHIP := esp32s2
 LD_SCRIPT := arch/xtensa/esp32s2.ld
 endif
@@ -265,8 +276,8 @@ APP_UF2        := target/$(ARM_TARGET)/debug/$(APP).uf2
 APP_RAW_BIN    := target/$(ARM_TARGET)/debug/$(APP).bin
 else
 APP_FLAGS      := --target $(XTENSA_TARGET) -Z build-std=core,compiler_builtins \
-                  -p $(APP) --no-default-features --features $(APP_FEATURES)
-APP_BIN        := target/$(XTENSA_TARGET)/debug/$(APP)
+                  -p $(BUILD_APP) --no-default-features --features $(APP_FEATURES)
+APP_BIN        := target/$(XTENSA_TARGET)/debug/$(BUILD_APP)
 endif
 
 # Developer-local secrets, sourced into the environment of the build recipes.
@@ -347,6 +358,7 @@ No board selected, and there is no default.
 
   make <target> BOARD=<board>
 
+    board-esp32s2           ESP32-S2-WROVER            verified on hardware
     board-esp32-devkitc     ESP32-DevKitC / WROOM-32   verified on hardware
     board-wio-rp2040-mini   Seeed Wio RP2040 Mini      bring-up in progress
     board-raspberry-pi-pico Raspberry Pi Pico           connected
@@ -374,7 +386,7 @@ endif
 .PHONY: build-release
 build-release: ## Build release (smallest binary)
 	@$(LOAD_ENV) $(CARGO) build $(APP_FLAGS) --release
-	@$(MAKE) --no-print-directory size APP_BIN=target/$(XTENSA_TARGET)/release/$(APP)
+	@$(MAKE) --no-print-directory size APP_BIN=target/$(XTENSA_TARGET)/release/$(BUILD_APP)
 
 .PHONY: size
 size: ## Report where the image's bytes went, per memory region
@@ -416,7 +428,7 @@ apps: ## List the applications in apps/examples/ and apps/tests/
 		done; \
 	done
 	@echo ""
-	@echo "Boards: $(BOARDS)   (first is the default)"
+	@echo "Boards: $(BOARDS)"
 	@echo "Debug:  debug-level-0 (silent) .. debug-level-3 (everything)"
 
 # ── Scaffolding ───────────────────────────────────────────────────────────────
@@ -530,21 +542,9 @@ apidoc: ## Generate the site API reference (Starlight pages) from rustdoc JSON
 	cargo run -q -p apidoc --target $(HOST_TARGET) -- $(API_JSON_DIR) $(APIDOC_OUT)
 
 # Applications that refuse to build for the workspace check board, and the board
-# each one wants. `blink`, `imu` and `pwm` need hardware only the Atoms declare,
-# and they say so with a `compile_error!` naming the board -- which is good
-# behaviour that made this target permanently red, because a plain `--workspace`
-# builds every app against the check board (`$(XTENSA_BOARD)`, the DevKitC). It
-# had been failing for exactly that reason, which is the trouble with a check
-# nobody can ever see pass.
-#
-# So: everything else against the default, then each of these against the board
-# it asks for. Coverage goes up, not down -- before this they were excluded from
-# the Xtensa check by failing it.
-# Which manifest the workspace-wide Xtensa check compiles against. As with
-# HOST_BOARD, not a default board: it is the pin map the crates that need
-# one get checked against, and CI builds every application for every board
-# separately. The board-specific apps below override it with the one they
-# require.
+# each one wants. Check the LX6 workspace against a DevKitC, then
+# check board-specific applications with their required peripherals.
+# The S2 has a separate application list and its own self-test.
 XTENSA_BOARD   ?= board-esp32-devkitc
 # One board feature, on the kernel, unified across the whole workspace check.
 # The apps no longer carry a board feature to forward (#120): each reaches the
@@ -568,9 +568,9 @@ RP2040_APPS         := blinky blinky-timer
 
 .PHONY: check-all
 check-all: ## Full check including Xtensa and ARM architectures
-	$(CARGO) check --target xtensa-esp32s2-none-elf -Z build-std=core,compiler_builtins \
+	$(ESP_CARGO) check --target $(S2_TARGET) -Z build-std=core,compiler_builtins \
 		-p hello -p demo -p s2-selftest -p pwm -p spitxrx -p uartecho --no-default-features --features kernel/board-esp32s2,kernel/debug-level-1
-	$(CARGO) check --target $(XTENSA_TARGET) -Z build-std=core,compiler_builtins \
+	$(ESP_CARGO) check --target $(LX6_TARGET) -Z build-std=core,compiler_builtins \
 		--workspace --exclude build --exclude size --exclude apidoc --exclude usb-control --exclude s2-selftest \
 		$(addprefix --exclude ,$(BOARD_SPECIFIC_APPS)) \
 		$(addprefix --exclude ,$(CORE2_APPS)) \
@@ -578,17 +578,17 @@ check-all: ## Full check including Xtensa and ARM architectures
 		$(XTENSA_BOARD_FEATURES)
 	@for a in $(BOARD_SPECIFIC_APPS); do \
 		echo "== $$a ($(ATOM_BOARD))"; \
-		$(CARGO) check --target $(XTENSA_TARGET) -Z build-std=core,compiler_builtins \
+		$(ESP_CARGO) check --target $(LX6_TARGET) -Z build-std=core,compiler_builtins \
 			-p $$a --no-default-features \
 			--features "kernel/$(ATOM_BOARD),kernel/debug-level-1" || exit 1; \
 	done
 	@for a in $(CORE2_APPS); do \
 		echo "== $$a ($(CORE2_BOARD))"; \
-		$(CARGO) check --target $(XTENSA_TARGET) -Z build-std=core,compiler_builtins \
+		$(ESP_CARGO) check --target $(LX6_TARGET) -Z build-std=core,compiler_builtins \
 			-p $$a --no-default-features \
 			--features "kernel/$(CORE2_BOARD),kernel/debug-level-1" || exit 1; \
 	done
-	@# Plain `cargo`, not $(CARGO): the ARM port builds on the stable toolchain
+	@# Plain `cargo`, not $(ESP_CARGO): the ARM port builds on the stable toolchain
 	@# with a prebuilt core, so this needs `rustup target add $(ARM_TARGET)`
 	@# on that toolchain rather than build-std. ci.yml installs it.
 	@for b in $(ARM_BOARDS); do \
@@ -637,8 +637,21 @@ FEATURE_CHECKS := \
 	watchdog-test-kernel \
 	watchdog-test-idle
 
+ifeq ($(BOARD),board-esp32s2)
+FEATURE_CHECKS := kernel/debug-level-0 kernel/debug-level-3 watchdog-test-kernel watchdog-test-idle
+endif
+
 .PHONY: check-features
-check-features: ## Clippy every non-default feature combination (Xtensa)
+check-features: ## Lint non-default feature combinations for the selected Xtensa board
+ifeq ($(BOARD),board-esp32s2)
+	@for f in race-test usb-test adc-test serial-test flash-test occupied-nvs-test panic-test; do \
+		echo "== s2-selftest --features $$f"; \
+		$(ESP_CARGO) clippy --target $(S2_TARGET) -Z build-std=core,compiler_builtins \
+			-p s2-selftest --no-default-features \
+			--features "kernel/$(BOARD),kernel/debug-level-1,$$f" \
+			-- -D warnings || exit 1; \
+	done
+endif
 	@for f in $(FEATURE_CHECKS); do \
 		echo "== demo --features $$f"; \
 		$(CARGO) clippy --target $(XTENSA_TARGET) -Z build-std=core,compiler_builtins \
@@ -895,7 +908,8 @@ upgrade: ## Pull the latest FlintOS and report which applications it broke
 # most likely to be wrong and the most expensive to exercise for real, and a
 # harness that calls a dropped serial line a pass is worse than none.
 .PHONY: test-harness
-test-harness: ## Test the on-target harness's judging logic (no board needed)
+test-harness: ## Test build selection and serial log judging without hardware
+	$(BASH) tools/test-build-matrix.sh
 	$(BASH) tools/target-test-selftest.sh
 
 # ─── Lint ───────────────────────────────────────────────────────────────────────

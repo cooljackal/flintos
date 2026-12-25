@@ -16,6 +16,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 HARNESS="tools/target-test.sh"
+# Each fixture selects its own board, independent of make command-line variables.
+unset BOARD APP
 
 # An explicit directory inside the repo, not `mktemp -t`, which routes through
 # /tmp.
@@ -46,7 +48,7 @@ expect() {
     printf '%s' "$body" >"$log"
 
     local out rc
-    out="$(bash "$HARNESS" --parse-only "$log" 2>&1)"
+    out="$("$BASH" "$HARNESS" --parse-only "$log" 2>&1)"
     rc=$?
 
     if [ "$rc" -eq "$want" ]; then

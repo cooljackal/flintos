@@ -11,6 +11,10 @@ make build APP=s2-selftest BOARD=board-esp32s2
 make flash APP=s2-selftest BOARD=board-esp32s2
 ```
 
+The legacy `APP=demo EXTRA_FEATURES=self-test` build selects `s2-selftest`
+on this board. Run `make check-features BOARD=board-esp32s2` to lint the
+optional checks without flashing. `make check-all` always checks all targets.
+
 Run `make test-target BOARD=board-esp32s2 PORT=COM4` to build, flash and check
 the default test automatically. Substitute your serial port. For manual runs,
 look for `S2 PASS` over UART0. Add one `EXTRA_FEATURES` value to both

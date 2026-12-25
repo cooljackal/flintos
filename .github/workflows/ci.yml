@@ -257,6 +257,7 @@ jobs:
         run: |
           . "$HOME/export-esp.sh"
           make check-features BOARD=board-esp32-devkitc
+          make check-features BOARD=board-esp32s2
 
       # Build every application, not just one. An app carries its own
       # build.rs and feature pass-through, so a broken one is invisible to a

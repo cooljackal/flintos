@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Exercise the actual make recipes without needing cross toolchains or a board.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+plan() { make --no-print-directory -n "$@"; }
+require() {
+    [[ "$1" == *"$2"* ]] || { echo "Missing from build plan: $2" >&2; exit 1; }
+}
+
+all=$(plan check-all BOARD=)
+for board in board-esp32s2 board-esp32-devkitc board-raspberry-pi-pico; do
+    if [[ "$(plan check-all BOARD="$board")" != "$all" ]]; then
+        echo "BOARD=$board changed the cross-target checks" >&2
+        exit 1
+    fi
+done
+require "$all" 'check --target xtensa-esp32-none-elf'
+require "$all" 'check --target xtensa-esp32s2-none-elf'
+require "$all" 'check --target thumbv6m-none-eabi'
+
+s2=$(plan check-features BOARD=board-esp32s2)
+require "$s2" 'clippy --target xtensa-esp32s2-none-elf'
+require "$s2" '-p s2-selftest'
+require "$s2" 'usb-test'
+[[ "$s2" != *radio-* && "$s2" != *',self-test'* ]]
+legacy=$(plan build BOARD=board-esp32s2 APP=demo EXTRA_FEATURES=self-test)
+require "$legacy" '-p s2-selftest'
+require "$legacy" 'xtensa-esp32s2-none-elf/debug/s2-selftest'
+[[ "$legacy" != *',self-test'* ]]
+classic=$(plan build BOARD=board-esp32-devkitc APP=demo EXTRA_FEATURES=self-test)
+require "$classic" '-p demo'
+require "$classic" ',self-test'
+echo 'PASS cross-target checks and independent LX6/LX7 self-test selection'
