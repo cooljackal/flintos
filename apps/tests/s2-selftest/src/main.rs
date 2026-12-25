@@ -305,7 +305,82 @@ fn run() {
                 && samples[4] < 1000
         );
     }
+    #[cfg(feature = "usb-test")]
+    let serial = {
+        use hal::usb::{DeviceController, EndpointType, Error};
+        let opened = unsafe { esp32s2_io::usb::Usb::open() };
+        let reg = |offset: usize| unsafe { ((0x60080000 + offset) as *const u32).read_volatile() };
+        log_info!(
+            "USB core {:x} cap {:x} reset {:x} ep {:x}",
+            reg(64),
+            reg(76),
+            reg(16),
+            reg(0xb00)
+        );
+        let mut dev = opened.unwrap();
+        assert_eq!(reg(0x804) & 2, 2);
+        dev.set_address(17);
+        assert_eq!((reg(0x800) >> 4) & 127, 17);
+        dev.configure(129, EndpointType::Interrupt).unwrap();
+        dev.configure(130, EndpointType::Bulk).unwrap();
+        dev.configure(2, EndpointType::Bulk).unwrap();
+        dev.set_stall(130, true).unwrap();
+        assert!(dev.stalled(130));
+        dev.set_stall(130, false).unwrap();
+        assert!(!dev.stalled(130));
+        assert_eq!(dev.write_in(130, &[0; 65]), Err(Error::PacketTooLarge));
+        dev.arm_out(2).unwrap();
+        let free = reg(0x958);
+        dev.write_in(130, b"FlintOS").unwrap();
+        log_info!(
+            "USB FIFO {} -> {} IN {:x} len {:x} OUT {:x}",
+            free,
+            reg(0x958),
+            reg(0x940),
+            reg(0x950),
+            reg(0xb40)
+        );
+        assert_eq!(free, 32);
+        assert_eq!(reg(0x958), free - 2);
+        assert_ne!(reg(0x940) & (1 << 31), 0);
+        assert_ne!(reg(0xb40) & (1 << 31), 0);
+        dev.poll().unwrap();
+        dev.close_data_endpoints();
+        log_info!("PASS USB disconnected endpoint checks");
+        let serial = board::usb_init(board::UsbIdentity {
+            vid: 0x1209,
+            pid: 1,
+            manufacturer: "FlintOS",
+            product: "FlintOS S2 USB test",
+            serial: None,
+            allow_reset: false,
+        })
+        .unwrap();
+        assert_eq!(reg(0x804) & 2, 0);
+        for _ in 0..100 {
+            serial.service().unwrap();
+            sleep_ms(1)
+        }
+        log_info!(
+            "PASS USB service, configured={}",
+            serial.status().configured
+        );
+        serial
+    };
     log_info!("S2 PASS");
+    #[cfg(feature = "usb-test")]
+    loop {
+        serial.service().unwrap();
+        let mut buf = [0; 64];
+        let n = serial.read(&mut buf);
+        let mut pos = 0;
+        while pos < n {
+            pos += serial.write(&buf[pos..n]);
+            serial.service().unwrap();
+            sleep_ms(1);
+        }
+        sleep_ms(1);
+    }
 }
 
 const T: *mut u32 = 0x3f420000 as *mut u32;

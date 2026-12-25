@@ -147,6 +147,7 @@ dependencies = [
  "esp32-spi",
  "esp32-uart",
  "esp32s2-flash",
+ "esp32s2-io",
  "esp32s2-uart",
  "hal",
  "i2c-bus",

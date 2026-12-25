@@ -29,7 +29,27 @@ pub fn usb_init(identity: Identity) -> Result<&'static dyn Serial, Error> {
         }
         Ok(serial)
     }
-    #[cfg(not(all(feature = "rp2040-drivers", feature = "native-usb")))]
+    #[cfg(feature = "board-esp32s2")]
+    {
+        // S2 is polled. The caller services the device every millisecond.
+        static DEVICE: api::Once<usb_device::UsbSerial<esp32s2_io::usb::Usb>> = api::Once::new();
+        if DEVICE.get().is_some() {
+            return Err(Error::Busy);
+        }
+        if identity.allow_reset {
+            return Err(Error::Unsupported);
+        }
+        let serial = DEVICE.get_or_try_init(|| {
+            let mut controller = unsafe { esp32s2_io::usb::Usb::open()? };
+            controller.connect();
+            Ok(usb_device::UsbSerial::new(controller, identity))
+        })?;
+        Ok(serial)
+    }
+    #[cfg(not(any(
+        feature = "board-esp32s2",
+        all(feature = "rp2040-drivers", feature = "native-usb")
+    )))]
     {
         let _ = identity;
         Err(Error::Unsupported)

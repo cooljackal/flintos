@@ -9,7 +9,7 @@
    ╚═╝     ╚══════╝╚═╝╚═╝  ╚═══╝   ╚═╝    ╚═════╝ ╚══════╝
 ```
 
-**FlintOS is a preemptive real-time OS for ESP32 and RP2040 boards, written in `no_std` Rust.**
+**FlintOS is a preemptive real-time OS for ESP32, ESP32-S2 and RP2040 boards, written in `no_std` Rust.**
 
 [Quickstart](#quickstart) · [Supported boards](#supported-boards) · [Documentation][wiki] · [API reference][apidocs] · [Issues][issues]
 
@@ -21,7 +21,7 @@
 
 ## Status
 
-**Pre-alpha. For development and testing only.** Both platforms boot and run preemptive tasks on hardware.
+**Pre-alpha. For development and testing only.** All three targets boot and run preemptive tasks on hardware.
 Drivers are still evolving and the API can change.
 
 ### Kernel
@@ -40,6 +40,10 @@ On RP2040, [clock measurements](doc/rp2040-clock-acceptance.md) use the nominal
 crystal frequency. Only RP2040 supports [isolated compute tasks](doc/rp2040-isolation-acceptance.md).
 They have guarded stacks, private data and a restricted API on both cores.
 Ordinary tasks and drivers remain trusted. See the [capability audit](doc/rp2040-capability-audit.md).
+
+The single-core **ESP32-S2 (Xtensa LX7)** passed scheduling, priority inheritance,
+interrupt queue, watchdog, panic recovery, stack, metrics and DMA tests.
+See [S2 hardware checks](doc/esp32s2-acceptance.md) for peripheral coverage.
 
 ### Peripherals
 
@@ -128,6 +132,7 @@ Use the exact `BOARD` value in build and flash commands. There is no default.
 
 | Board | `BOARD` | Hardware coverage |
 |---|---|---|
+| ESP32-S2-WROVER | `board-esp32s2` | 🟡 [Hardware tested](doc/esp32s2-acceptance.md), native USB enumeration pending |
 | ESP32-DevKitC / WROOM-32 | `board-esp32-devkitc` | ✅ Reference board, rev 1 and 3, self-tests and Wi-Fi/IP |
 | M5Stack Atom Matrix | `board-m5-atom-matrix` | ✅ LED panel, motion sensor and ADC |
 | M5Stack Atom Lite | `board-m5-atom-lite` | ✅ RGB LED |
@@ -137,7 +142,7 @@ Use the exact `BOARD` value in build and flash commands. There is no default.
 | ESP32-WROVER | `board-esp32-wrover` | 🟡 Manifest only, awaiting a hardware test |
 
 See [pinouts and register maps][boards] or [add a board][add-board].
-If you try a WROVER or an unlisted board, please [share the serial log][issues].
+If you try a classic ESP32-WROVER or an unlisted board, please [share the serial log][issues].
 
 ## Quickstart
 

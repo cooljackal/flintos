@@ -4,6 +4,7 @@ pub mod adc;
 pub mod i2c;
 pub mod pwm;
 pub mod spi;
+pub mod usb;
 use hal::bus::{BusError, BusResult};
 
 fn read(addr: usize) -> u32 {
