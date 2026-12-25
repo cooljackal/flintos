@@ -3,6 +3,8 @@
 pub mod adc;
 pub mod dac;
 pub mod i2c;
+mod loop_pad;
+pub mod twai;
 pub mod pwm;
 pub mod spi;
 pub mod usb;

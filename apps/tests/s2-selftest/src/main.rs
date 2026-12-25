@@ -399,6 +399,17 @@ fn run() {
         assert!(values[..5].windows(2).all(|w| w[1] > w[0] + 300));
         assert!(values[4] < 8191 && values[5].abs_diff(values[0]) < 400);
     }
+    #[cfg(feature = "twai-test")]
+    {
+        // GPIO2 carries both the transmitted signal and the sampled bus.
+        for (id, bytes) in [(0, &[][..]), (0x321, &[0xaa, 0, 0x55]), (0x7ff, &[0x96; 8])] {
+            let mut rx = [0; 8];
+            let received = unsafe { esp32s2_io::twai::self_reception(2, id, bytes, &mut rx) };
+            assert_eq!(received, Ok((id, bytes.len())));
+            assert_eq!(&rx[..bytes.len()], bytes);
+        }
+        log_info!("PASS TWAI GPIO2 self-reception 0/3/8 bytes");
+    }
     #[cfg(feature = "usb-test")]
     let serial = {
         use hal::usb::{DeviceController, EndpointType, Error};
