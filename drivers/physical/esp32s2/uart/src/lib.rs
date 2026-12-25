@@ -60,11 +60,42 @@ impl ByteStream for Port {
         buf.len()
     }
     fn errors(&self) -> StreamErrors {
-        let raw = unsafe { (self.0 as *mut u32).add(1).read_volatile() };
+        // ESP-IDF esp32s2/soc/uart_reg.h: INT_RAW and INT_CLR share
+        // bits 2..4. Write only observed errors to the W1C register.
+        let base = self.0 as *mut u32;
+        let raw = unsafe { base.add(1).read_volatile() } & 0x1c;
+        if raw != 0 {
+            unsafe { base.add(4).write_volatile(raw) };
+        }
         StreamErrors {
             overrun: raw & 16 != 0,
             parity: raw & 4 != 0,
             framing: raw & 8 != 0,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn acknowledge_only_the_line_errors_in_the_snapshot() {
+        let mut regs = [0u32; 5];
+        let port = Port(regs.as_mut_ptr() as usize);
+        for bits in 0..8 {
+            // RX FIFO full and TX empty belong to other users of INT_RAW.
+            regs[1] = (bits << 2) | 3;
+            regs[4] = 0;
+            let errors = port.errors();
+            assert_eq!(errors.parity, bits & 1 != 0);
+            assert_eq!(errors.framing, bits & 2 != 0);
+            assert_eq!(errors.overrun, bits & 4 != 0);
+            assert_eq!(regs[4], bits << 2);
+            // Emulate the UART's write-one-to-clear register.
+            regs[1] &= !regs[4];
+            assert_eq!(regs[1], 3);
+            assert!(!port.errors().any());
         }
     }
 }

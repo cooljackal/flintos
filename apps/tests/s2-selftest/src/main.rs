@@ -159,6 +159,20 @@ fn run() {
     check_flash();
     use hal::stream::ByteStream;
     let port = unsafe { esp32s2_uart::Port::uart1(115200, true).unwrap() };
+    // Fill the 128-byte receiver without draining it. Each burst takes
+    // about 5.6 ms at 115200 baud. Repeat to check that new errors latch.
+    for _ in 0..2 {
+        for _ in 0..3 {
+            assert_eq!(port.write(&[0x55; 64]), 64);
+            sleep_ms(10);
+        }
+        assert!(port.errors().overrun);
+        assert!(!port.errors().any());
+        let mut discarded = [0; 192];
+        let received = port.read(&mut discarded);
+        assert!(received > 0 && received < discarded.len());
+    }
+    log_info!("PASS UART1 overrun reported once per burst");
     let pattern = [0, 0xff, 0x55, 0xaa, 0x81, 0x42];
     assert_eq!(port.write(&pattern), pattern.len());
     let mut rx = [0; 6];

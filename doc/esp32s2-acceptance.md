@@ -19,7 +19,7 @@ pins free. A panic or watchdog test intentionally resets the board.
 
 | Feature | What passed on the S2 | Limits and setup |
 |---|---|---|
-| Default | Nested distinct critical-section cells, priority boost and restoration, task deletion and mutex release, preempted recursion, stack usage, 1,000 ordered timer interrupts, counters, DMA copies and reversed completions simulated via timer interrupt, UART1 loopback, PWM, RNG activity | Changing samples do not establish entropy quality |
+| Default | Nested distinct critical-section cells, priority boost and restoration, task deletion and mutex release, preempted recursion, stack usage, 1,000 ordered timer interrupts, counters, DMA copies and reversed completions simulated via timer interrupt, UART1 loopback and two independently cleared receive overruns, PWM, RNG activity | Changing samples do not establish entropy quality |
 | `race-test` | 10,000 events at 1,050 µs, with retry after a 1 ms receive timeout | Timeout counts vary with tick phase |
 | `serial-test` | UART0 RX, GPIO readback, PWM edges, SPI2 pad loopback, I²C0 missing device and two-byte read with simulated ACK/data | Send `S2RX` immediately on `SEND NOW` from a serial script. TX (43) temporarily carries binary signals. BOOT (0) is open-drain SCL. Leave BOOT released. External bus devices remain untested |
 | `adc-test` | ADC1 internal ground and weak pull-down/up/down | Leave GPIO1 open. Raw 13-bit counts only |
