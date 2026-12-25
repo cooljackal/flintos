@@ -384,6 +384,21 @@ fn run() {
                 && samples[4] < 1000
         );
     }
+    #[cfg(feature = "analog-loopback")]
+    for (pin, codes) in [(17, [0, 40, 80, 120, 160, 0]), (18, [128, 146, 164, 182, 200, 128])] {
+        use esp32s2_io::{adc::{sample, Bias}, dac::Dac};
+        // Unloaded pads only. GPIO18 on the test board reads high at low
+        // codes, so verify its upper range below ADC saturation.
+        let mut dac = unsafe { Dac::new(pin, codes[0]).unwrap() };
+        let values = codes.map(|code| {
+            dac.set(code);
+            sleep_ms(2);
+            unsafe { sample(pin, Bias::Floating).unwrap() }
+        });
+        log_info!("DAC to ADC2 GPIO{} {:?}", pin, values);
+        assert!(values[..5].windows(2).all(|w| w[1] > w[0] + 300));
+        assert!(values[4] < 8191 && values[5].abs_diff(values[0]) < 400);
+    }
     #[cfg(feature = "usb-test")]
     let serial = {
         use hal::usb::{DeviceController, EndpointType, Error};

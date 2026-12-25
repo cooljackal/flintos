@@ -33,6 +33,7 @@ build = { path = "../../../tools/build" }
 usb-test = []
 race-test = []
 adc-test = []
+analog-loopback = []
 serial-test = []
 panic-test = []
 flash-test = []
