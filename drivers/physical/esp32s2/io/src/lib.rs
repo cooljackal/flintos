@@ -7,6 +7,7 @@ pub mod i2s;
 mod loop_pad;
 pub mod twai;
 pub mod pwm;
+pub mod rmt;
 pub mod spi;
 pub mod usb;
 use hal::bus::{BusError, BusResult};

@@ -504,6 +504,22 @@ fn run() {
         );
         serial
     };
+    #[cfg(feature = "rmt-test")]
+    {
+        let pulses = [(40, 80), (120, 60), (200, 90)];
+        let mut rx = [0u32; 3];
+        unsafe { esp32s2_io::rmt::transmit(4, &pulses, Some(&mut rx)).unwrap() };
+        log_info!("RMT GPIO4 {:x?}", rx);
+        for (i, &(high, low)) in pulses.iter().enumerate() {
+            assert_eq!(rx[i] & 0x8000_8000, 0x8000);
+            assert!(((rx[i] as u16) & 0x7fff).abs_diff(high) <= 2);
+            if i + 1 < pulses.len() {
+                assert!(((rx[i] >> 16) as u16).abs_diff(low) <= 2);
+            }
+        }
+        unsafe { esp32s2_io::rmt::transmit(4, &[(4, 8); 63], None).unwrap() };
+        log_info!("PASS RMT GPIO4");
+    }
     log_info!("S2 PASS");
     #[cfg(feature = "usb-test")]
     loop {
