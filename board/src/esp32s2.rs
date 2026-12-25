@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Generic 4 MiB ESP32-S2 with UART0 on the default pins.
+/// The espflash default NVS partition, between the table and PHY data.
+pub const NVS_PARTITION: (u32, u32) = (0x9000, 0x6000);
 pub const TICK_PERIOD_US: u32 = 1000;
 pub const BOARD: crate::Board = crate::Board {
     name: BOARD_NAME,

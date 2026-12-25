@@ -12,6 +12,8 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+kvstore = { path = "../../../lib/kvstore" }
+esp32s2-flash = { path = "../../../drivers/physical/esp32s2/flash" }
 kernel = { path = "../../../kernel", default-features = false }
 api = { path = "../../../api" }
 board = { path = "../../../board", default-features = false }
@@ -24,3 +26,4 @@ build = { path = "../../../tools/build" }
 
 [features]
 panic-test = []
+flash-test = []

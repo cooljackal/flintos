@@ -10,6 +10,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+esp32s2-flash = { path = "../drivers/physical/esp32s2/flash", optional = true }
 soc-esp32s2 = { path = "../soc/esp32s2", optional = true }
 esp32s2-uart = { path = "../drivers/physical/esp32s2/uart", optional = true }
 hal = { path = "../hal" }
@@ -57,7 +58,7 @@ led-matrix = { path = "../lib/led-matrix" }
 # silently ignored the way the old `FLINT_BOARD` env var in
 # `.cargo/config.toml` was (nothing ever read it).
 [features]
-board-esp32s2 = ["dep:soc-esp32s2", "dep:esp32s2-uart"]
+board-esp32s2 = ["dep:soc-esp32s2", "dep:esp32s2-uart", "dep:esp32s2-flash"]
 # No default board, deliberately. A default is a board you flash without
 # choosing it, and the one that used to be here was the least tested board in
 # the tree -- `make flash` with no argument built for hardware nobody had held.

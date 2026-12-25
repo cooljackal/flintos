@@ -92,6 +92,12 @@ fn run() {
     if cfg!(feature = "panic-test") {
         panic!("intentional S2 recovery test");
     }
+    let mut bytes = [0u8; 257];
+    kernel::rng::fill(&mut bytes);
+    assert!(bytes.iter().any(|&b| b != bytes[0]));
+    log_info!("PASS RNG activity");
+    #[cfg(feature = "flash-test")]
+    check_flash();
     log_info!("S2 PASS");
 }
 
@@ -105,4 +111,49 @@ fn timer_irq() {
         T.write_volatile(if seq + 1 < COUNT { CONFIG } else { 0 });
     }
     assert!(EVENTS.send_isr(seq).is_ok());
+}
+
+// Never overwrite an occupied sector. The last NVS sector must be blank.
+#[cfg(feature = "flash-test")]
+fn check_flash() {
+    use hal::flash::NorFlash;
+    let region = esp32s2_flash::FlashRegion::new(0xe000, 4096).unwrap();
+    let mut page = [0u32; 64];
+    // Recognize only our exact marker on a later boot. A different, occupied
+    // sector must never be erased, even when its first record matches.
+    let mut existing = [0u8; 32];
+    {
+        let storage = unsafe {
+            kernel::nvs::FlashStorage::from_region(
+                esp32s2_flash::FlashRegion::new(0xe000, 4096).unwrap(),
+            )
+        };
+        let store = kvstore::Store::open(storage).unwrap();
+        if let Ok(n) = store.get(b"s2.probe", &mut existing) {
+            assert_eq!(&existing[..n], b"reboot marker");
+            log_info!("PASS key/value marker survived reset");
+            return;
+        }
+    }
+    unsafe {
+        for offset in (0..4096).step_by(256) {
+            region.read(offset, &mut page).unwrap();
+            assert!(page.iter().all(|&v| v == u32::MAX), "occupied test sector");
+        }
+        for (i, v) in page.iter_mut().enumerate() {
+            *v = 0xdead0000 | i as u32;
+        }
+        region.write(252, &page).unwrap();
+        let mut back = [0u32; 64];
+        region.read(252, &mut back).unwrap();
+        assert_eq!(page, back);
+        region.erase_all().unwrap();
+        region.read(252, &mut back).unwrap();
+        assert!(back.iter().all(|&v| v == u32::MAX));
+    }
+    log_info!("PASS flash page split and erase");
+    let storage = unsafe { kernel::nvs::FlashStorage::from_region(region) };
+    let mut store = kvstore::Store::open(storage).unwrap();
+    store.set(b"s2.probe", b"reboot marker").unwrap();
+    log_info!("Key/value marker written, reset to verify");
 }

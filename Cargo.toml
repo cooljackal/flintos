@@ -46,6 +46,8 @@ members = [
     "soc/esp32",
     "soc/esp32s2",
     "drivers/physical/esp32s2/uart",
+    "drivers/physical/esp32s2/rng",
+    "drivers/physical/esp32s2/flash",
     "soc/rp2040",
     "kernel",
     "board",

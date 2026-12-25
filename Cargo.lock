@@ -146,6 +146,7 @@ dependencies = [
  "esp32-rmt",
  "esp32-spi",
  "esp32-uart",
+ "esp32s2-flash",
  "esp32s2-uart",
  "hal",
  "i2c-bus",
@@ -385,6 +386,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "esp32s2-flash"
+version = "0.1.0"
+dependencies = [
+ "hal",
+]
+
+[[package]]
+name = "esp32s2-rng"
+version = "0.1.0"
+dependencies = [
+ "soc-esp32s2",
+]
+
+[[package]]
 name = "esp32s2-uart"
 version = "0.1.0"
 dependencies = [
@@ -562,6 +577,7 @@ dependencies = [
  "esp32-twai",
  "esp32-uart",
  "esp32-wdt",
+ "esp32s2-rng",
  "hal",
  "heap",
  "kvstore",
@@ -858,8 +874,10 @@ dependencies = [
  "api",
  "board",
  "build",
+ "esp32s2-flash",
  "hal",
  "kernel",
+ "kvstore",
  "portable-atomic",
  "soc-esp32s2",
 ]

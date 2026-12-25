@@ -24,6 +24,9 @@ A kernel that provides a different one refuses to build and points here.
 - **ESP32-S2**. Build the UART0 hello example with
   `make build APP=hello BOARD=board-esp32s2`. This single-core LX7 target
   shares the Xtensa context layout and uses interrupt masking for atomics.
+  It supports timer-group watchdogs, a polled UART console, random samples
+  and the default NVS partition. Run `APP=s2-selftest` for kernel checks.
+  The optional `flash-test` writes a marker in a blank final NVS sector.
 
 - **Core2 feedback** (#153, #155). Use `board::active::set_green_led` and
   `set_vibration` with the shared AXP192. The `feedback` example pulses both

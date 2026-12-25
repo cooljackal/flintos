@@ -40,6 +40,17 @@ pub struct FlashStorage {
 }
 
 impl FlashStorage {
+    /// Use an explicitly partitioned region, for example an isolated scratch
+    /// sector on a board whose default partition already holds settings.
+    ///
+    /// # Safety
+    /// The caller owns this region exclusively and must meet the same
+    /// cache and execution requirements as [Self::nvs].
+    #[cfg(target_os = "none")]
+    pub unsafe fn from_region(region: board::NvsFlash) -> Self {
+        Self { region }
+    }
+
     /// Take the `nvs` partition, its offset and length read from the active
     /// board manifest (`board::active::NVS_PARTITION`) rather than baked in —
     /// a board that flashes a custom partition table declares its own.

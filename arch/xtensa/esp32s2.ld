@@ -117,3 +117,10 @@ SECTIONS
 }
 
 ASSERT(ORIGIN(dma_pool) + LENGTH(dma_pool) <= 0x3ffe0000, "S2 loader overlap")
+
+/* ESP-IDF components/esp_rom/esp32s2/ld/esp32s2.rom.ld */
+PROVIDE(Cache_Suspend_ICache = 0x40018ca4);
+PROVIDE(Cache_Resume_ICache = 0x40018cdc);
+PROVIDE(SPIEraseSector = 0x4001716c);
+PROVIDE(SPIRead = 0x4001728c);
+PROVIDE(SPIWrite = 0x400171cc);

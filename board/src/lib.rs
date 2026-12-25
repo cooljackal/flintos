@@ -47,9 +47,7 @@
 
 #![no_std]
 
-#[cfg(not(feature = "board-esp32s2"))]
 mod nvs;
-#[cfg(not(feature = "board-esp32s2"))]
 pub use nvs::{nvs_flash, NvsFlash};
 mod usb;
 pub use usb::{usb_init, usb_reset};
