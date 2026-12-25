@@ -153,6 +153,8 @@ fn run() {
         assert_eq!(dst[len], 0);
     }
     log_info!("PASS DMA copies and guard word");
+    #[cfg(feature = "occupied-nvs-test")]
+    check_occupied();
     #[cfg(feature = "flash-test")]
     check_flash();
     use hal::stream::ByteStream;
@@ -425,6 +427,40 @@ fn timer_irq() {
     }
     DELIVERED.increment();
     assert!(EVENTS.send_isr(seq).is_ok());
+}
+
+// Only for a board with non-FlintOS settings in its default partition.
+// Make an accidental program or erase fail before reaching the device.
+#[cfg(feature = "occupied-nvs-test")]
+fn check_occupied() {
+    use kernel::nvs::FlashStorage;
+    use kvstore::{Error, Storage};
+
+    struct ReadOnly(FlashStorage);
+    impl Storage for ReadOnly {
+        const SECTOR_SIZE: u32 = FlashStorage::SECTOR_SIZE;
+
+        fn capacity(&self) -> u32 {
+            self.0.capacity()
+        }
+        fn read(&self, offset: u32, buf: &mut [u8]) -> core::result::Result<(), Error> {
+            self.0.read(offset, buf).expect("NVS read failed");
+            Ok(())
+        }
+        fn write(&mut self, _: u32, _: &[u8]) -> core::result::Result<(), Error> {
+            panic!("attempted NVS write")
+        }
+        fn erase_all(&mut self) -> core::result::Result<(), Error> {
+            panic!("attempted NVS erase")
+        }
+    }
+
+    // No other user of this partition is running in this self-test.
+    let mut store = kvstore::Store::open(ReadOnly(unsafe { FlashStorage::nvs() })).unwrap();
+    assert_eq!(store.used(), 0);
+    assert_eq!(store.set(b"s2.probe", b"reboot marker"), Err(Error::Io));
+    assert_eq!(store.compact(&mut [0; 32]), Ok(0));
+    log_info!("PASS refused occupied NVS before write or erase");
 }
 
 // Never overwrite an occupied sector. The last NVS sector must be blank.

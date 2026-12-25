@@ -251,7 +251,26 @@ impl<S: Storage> Store<S> {
         Ok(Some(Entry { total, key_len, val_len }))
     }
 
+    fn erased(&self, len: u32) -> Result<bool, Error> {
+        let mut buf = [0; MAX_ENTRY];
+        let mut offset = self.tail;
+        let end = offset + len;
+        while offset < end {
+            let n = (end - offset).min(MAX_ENTRY as u32) as usize;
+            self.storage.read(offset, &mut buf[..n])?;
+            if buf[..n].iter().any(|&byte| byte != 0xff) {
+                return Ok(false);
+            }
+            offset += n as u32;
+        }
+        Ok(true)
+    }
+
     /// Store `value` under `key`, superseding any earlier value.
+    ///
+    /// Returns [`Error::Io`] for an unrecognized occupied partition or a
+    /// programmed append range. Recover a valid prefix with explicit
+    /// [`Self::compact`] after considering its power-loss window.
     pub fn set(&mut self, key: &[u8], value: &[u8]) -> Result<(), Error> {
         if key.is_empty() || key.len() > MAX_KEY_LEN {
             return Err(Error::BadKey);
@@ -260,8 +279,16 @@ impl<S: Storage> Store<S> {
             return Err(Error::BadValue);
         }
         let total = entry_len(key.len(), value.len());
-        if self.tail + total > self.storage.capacity() {
+        // A zero-length log can also be another format, even if its first
+        // sector is blank. Check the entire region before claiming it.
+        if self.tail == 0 && !self.erased(self.storage.capacity())? {
+            return Err(Error::Io);
+        }
+        if total > self.free() {
             return Err(Error::Full);
+        }
+        if self.tail != 0 && !self.erased(total)? {
+            return Err(Error::Io);
         }
 
         let mut body = [0u8; MAX_KEY_LEN + MAX_VALUE_LEN];
@@ -379,11 +406,10 @@ impl<S: Storage> Store<S> {
             at += e.total;
         }
 
-        // Nothing superseded: every byte in the log is live, so erasing and
-        // writing it back would put the same bytes in the same places at the
-        // cost of one erase cycle. Checked here rather than left to the
-        // caller, because the caller cannot know without doing this scan.
-        if live as u32 == before {
+        // A torn append may need an erase even when every valid entry
+        // is live. Never infer ownership when no valid record exists.
+        let remaining = self.storage.capacity() - before;
+        if before == 0 || (live as u32 == before && self.erased(remaining.min(MAX_ENTRY as u32))?) {
             return Ok(0);
         }
 
@@ -653,10 +679,22 @@ mod tests {
         }
     }
 
-    /// A torn write must not strand the space after it either — the next boot
-    /// has to be able to keep writing.
     #[test]
-    fn the_store_is_still_writable_after_a_torn_write() {
+    fn an_unrecognized_partition_is_never_claimed_or_compacted() {
+        for at in [0, HEADER_LEN, CAP - 1] {
+            let mut flash = Fake::new();
+            flash.bytes[at] = 0;
+            let original = flash.bytes;
+            let mut s = Store::open(flash).unwrap();
+            assert_eq!(s.set(b"k", b"v"), Err(Error::Io));
+            assert_eq!(s.compact(&mut [0; 32]), Ok(0));
+            assert_eq!(s.storage.bytes, original);
+            assert_eq!(s.storage.erases, 0);
+        }
+    }
+
+    #[test]
+    fn a_torn_append_requires_explicit_recovery() {
         let mut s = store();
         s.set(b"a", b"1").unwrap();
         s.storage.stop_after = Some(3);
@@ -664,6 +702,10 @@ mod tests {
         s.storage.stop_after = None;
 
         let mut reopened = Store::open(s.storage).unwrap();
+        let original = reopened.storage.bytes;
+        assert_eq!(reopened.set(b"c", b"3"), Err(Error::Io));
+        assert_eq!(reopened.storage.bytes, original);
+        reopened.compact(&mut [0; 32]).unwrap();
         reopened.set(b"c", b"3").unwrap();
         let mut out = [0u8; 4];
         assert_eq!(reopened.get(b"c", &mut out).unwrap(), 1);
