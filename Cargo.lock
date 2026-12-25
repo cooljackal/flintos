@@ -159,6 +159,7 @@ dependencies = [
  "esp32-flash",
  "esp32-gpio",
  "esp32-i2c",
+ "esp32-i2s",
  "esp32-ledc",
  "esp32-rmt",
  "esp32-spi",
@@ -1034,6 +1035,16 @@ name = "soc-rp2040"
 version = "0.1.0"
 dependencies = [
  "hal",
+]
+
+[[package]]
+name = "speaker"
+version = "0.1.0"
+dependencies = [
+ "api",
+ "board",
+ "build",
+ "kernel",
 ]
 
 [[package]]

@@ -21,6 +21,9 @@ A kernel that provides a different one refuses to build and points here.
 
 ### Added
 
+- **Core2 speaker** (#152). Call `board::active::speaker()` to play a repeated
+  mono PCM waveform through the NS4168. The `speaker` demo plays two brief tones.
+
 - **Core2 power** (#154). The `battery` example polls short and long button
   presses, charge and discharge current, and an estimated battery percentage.
 

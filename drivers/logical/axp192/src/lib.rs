@@ -70,6 +70,7 @@ const REG_IRQ_STATUS_3: u8 = 0x46;
 const REG_ADC_ENABLE_1: u8 = 0x82;
 
 const REG_GPIO1_FUNCTION: u8 = 0x92;
+const REG_GPIO2_FUNCTION: u8 = 0x93;
 const REG_PWM1_DIVIDER: u8 = 0x98;
 const REG_PWM1_PERIOD: u8 = 0x99;
 const REG_PWM1_DUTY: u8 = 0x9a;
@@ -322,6 +323,19 @@ impl<'a> Axp192<'a> {
         Ok(())
     }
 
+    /// GPIO2 low (5) or floating (6), as in M5Unified's AXP192_Class.
+    /// The Core2 amplifier has its own pull-up on this line.
+    pub fn set_gpio2_floating(&self, floating: bool) -> AxpResult<()> {
+        self.bus.write_reg(REG_GPIO2_FUNCTION, if floating { 6 } else { 5 })?;
+        Ok(())
+    }
+
+    /// Verify the selected mode, including the exact low setting for mute.
+    pub fn gpio2_matches(&self, floating: bool) -> AxpResult<bool> {
+        let mode = self.bus.read_reg(REG_GPIO2_FUNCTION)? & 7;
+        Ok(mode == if floating { 6 } else { 5 })
+    }
+
     /// Route PWM1 to GPIO1 with a full eight-bit period. Set the duty
     /// before switching output modes to avoid a pulse on the first call.
     pub fn set_gpio1_pwm(&self, duty: u8) -> AxpResult<()> {
@@ -531,6 +545,18 @@ mod tests {
         let absent = api::testing::RegBus::new(&[(1, 0)]);
         assert_eq!(Axp192::new(&absent).battery().unwrap(), None);
         assert_eq!(absent.reads(), [1]);
+    }
+
+    #[test]
+    fn gpio2_switches_only_the_amplifier_control_pin() {
+        let bus = api::testing::RegBus::new(&[]);
+        let pmic = Axp192::new(&bus);
+        for on in [false, true, false] {
+            pmic.set_gpio2_floating(on).unwrap();
+            assert!(pmic.gpio2_matches(on).unwrap());
+            assert!(!pmic.gpio2_matches(!on).unwrap());
+        }
+        assert_eq!(bus.writes(), [(0x93, 5), (0x93, 6), (0x93, 5)]);
     }
 
     #[test]

@@ -559,7 +559,7 @@ ATOM_BOARD          := board-m5-atom-matrix
 # The M5Core2 bring-up apps guard on manifest features only that board declares
 # (`feedback` uses Core2 helpers, `lcd` needs a display), so like the Atom apps
 # they cannot build against the default board and are checked against theirs.
-CORE2_APPS          := backlight lcd touch feedback battery rtc
+CORE2_APPS          := backlight lcd touch feedback speaker battery rtc
 CORE2_BOARD         := board-m5-core2
 # RP2040-only examples: they open the onboard LED via `board::user_led()`, which
 # exists only under the rp2040-drivers bundle, so they cannot build against an

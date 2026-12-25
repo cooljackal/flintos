@@ -139,6 +139,15 @@ pub const PMIC_RAILS: &[crate::RailSetup] = &[
     crate::RailSetup { rail: axp192::Rail::Dcdc3, millivolts: 2800 },
 ];
 
+/// NS4168 on Core2 v1.0. GPIO0 and GPIO12 are boot straps. Route them
+/// only after the ROM has sampled them and an application requests audio.
+pub const SPEAKER_BCK: u8 = 12;
+pub const SPEAKER_WS: u8 = 0;
+pub const SPEAKER_DATA: u8 = 2;
+
+mod speaker;
+pub use speaker::{speaker, Speaker};
+
 /// SYS_LED sinks current through AXP192 GPIO1 (Core2 v1.0 schematic).
 pub fn set_green_led(pmic: &axp192::Axp192<'_>, on: bool) -> axp192::AxpResult<()> {
     // M5Unified Power_Class.inl sets the active-low LED duty to 255 - brightness.

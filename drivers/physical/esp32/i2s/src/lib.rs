@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! I2S0, driven as a DMA loopback.
+//! I2S0 stereo playback and DMA loopback.
+//!
+//! [`I2sTx`] sends finite blocks of 32 kHz PCM on three output pins.
+//! [`I2sLoopback`] exercises transmit and receive using a shared data pad.
 //!
 //! The classic ESP32's I2S has **no CPU-accessible FIFO** — data only moves
 //! through the peripheral's own DMA. So even a loopback is a full DMA transfer:
@@ -9,7 +12,7 @@
 //! the receiver internally.
 //!
 //! One I2S block therefore tests its own whole data path — FIFO, serialiser,
-//! deserialiser, and both DMA engines — with no pins and no second peripheral:
+//! deserialiser, and both DMA engines — using one pad and no second peripheral:
 //! transmit a buffer, receive it back through the internal loopback, compare.
 //!
 //! The transmitter is **master** (it generates the bit and word clocks); the
@@ -48,6 +51,9 @@
 //! | `SAMPLE_RATE_CONF` | `0xB0` | bck-div `[11:0]`, bits-mod `[23:12]` |
 
 #![no_std]
+
+mod transmit;
+pub use transmit::{I2sTx, TxStorage};
 
 use hal::bus::BusResult;
 use hal::pinmux::{PinConfig, PinMux, Signal};

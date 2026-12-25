@@ -135,6 +135,8 @@ pub fn signal_index(signal: Signal) -> Option<u32> {
 
         // I2S0 serial data: `I2S0O_DATA_OUT23_IDX` and `I2S0I_DATA_IN15_IDX`,
         // the lines esp-idf uses for the standard (non-parallel) stream.
+        Signal::I2sTxBck => 23, // I2S0O_BCK_OUT_IDX
+        Signal::I2sTxWs => 25, // I2S0O_WS_OUT_IDX
         Signal::I2sTxData => 163,
         Signal::I2sRxData => 155,
 

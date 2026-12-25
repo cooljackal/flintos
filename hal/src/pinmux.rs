@@ -72,6 +72,10 @@ pub enum Signal {
     CanRx,
     /// I2S serial data out, output.
     I2sTxData,
+    /// I2S0 transmit bit clock.
+    I2sTxBck,
+    /// I2S0 transmit word select.
+    I2sTxWs,
     /// I2S serial data in, input.
     I2sRxData,
 }
@@ -93,7 +97,8 @@ impl Signal {
             | Signal::PulseOut(n)
             | Signal::PwmOut(n) => *n,
             // Single-instance controllers.
-            Signal::CanTx | Signal::CanRx | Signal::I2sTxData | Signal::I2sRxData => 0,
+            Signal::CanTx | Signal::CanRx | Signal::I2sTxData | Signal::I2sRxData
+            | Signal::I2sTxBck | Signal::I2sTxWs => 0,
         }
     }
 
@@ -112,7 +117,9 @@ impl Signal {
             | Signal::PulseOut(_)
             | Signal::PwmOut(_)
             | Signal::CanTx
-            | Signal::I2sTxData => SignalDirection::Output,
+            | Signal::I2sTxData
+            | Signal::I2sTxBck
+            | Signal::I2sTxWs => SignalDirection::Output,
             Signal::UartRx(_)
             | Signal::UartCts(_)
             | Signal::SpiMiso(_)

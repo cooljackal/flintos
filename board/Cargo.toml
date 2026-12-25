@@ -10,6 +10,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+esp32-i2s = { path = "../drivers/physical/esp32/i2s", optional = true }
 esp32s2-io = { path = "../drivers/physical/esp32s2/io", optional = true }
 esp32s2-flash = { path = "../drivers/physical/esp32s2/flash", optional = true }
 soc-esp32s2 = { path = "../soc/esp32s2", optional = true }
@@ -76,7 +77,7 @@ board-esp32-wrover = ["dep:soc-esp32", "esp32-drivers"]
 board-esp32-devkitc = ["dep:soc-esp32", "esp32-drivers"]
 board-m5-atom-lite = ["dep:soc-esp32", "esp32-drivers"]
 board-m5-atom-matrix = ["dep:soc-esp32", "esp32-drivers"]
-board-m5-core2 = ["dep:soc-esp32", "esp32-drivers"]
+board-m5-core2 = ["dep:soc-esp32", "esp32-drivers", "dep:esp32-i2s"]
 board-wio-rp2040-mini = ["dep:soc-rp2040", "rp2040-drivers"]
 board-raspberry-pi-pico = ["dep:soc-rp2040", "rp2040-drivers"]
 board-pico-ext-led = ["dep:soc-rp2040", "rp2040-drivers"]

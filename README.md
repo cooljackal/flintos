@@ -153,7 +153,7 @@ Use the exact `BOARD` value in build and flash commands. There is no default.
 | ESP32-DevKitC / WROOM-32 | `board-esp32-devkitc` | ✅ Reference board, rev 1 and 3, self-tests and Wi-Fi/IP |
 | M5Stack Atom Matrix | `board-m5-atom-matrix` | ✅ LED panel, motion sensor and ADC |
 | M5Stack Atom Lite | `board-m5-atom-lite` | ✅ RGB LED |
-| M5Stack Core2 | `board-m5-core2` | ✅ Power, motion, LCD, touch, flash, green LED and vibration |
+| M5Stack Core2 | `board-m5-core2` | ✅ Power, RTC, motion, LCD, touch, flash, speaker, LED and vibration |
 | Raspberry Pi Pico | `board-raspberry-pi-pico` | ✅ Kernel, peripherals and native USB |
 | Wio RP2040 Mini | `board-wio-rp2040-mini` | ✅ Kernel on both cores |
 | ESP32-WROVER | `board-esp32-wrover` | 🟡 Manifest only, awaiting a hardware test |
@@ -185,6 +185,7 @@ make flash APP=hello    BOARD=board-esp32-devkitc   # One task
 make flash APP=imu      BOARD=board-m5-atom-matrix  # Motion sensor
 make flash APP=smp      BOARD=board-m5-atom-matrix  # Second core
 make flash APP=feedback BOARD=board-m5-core2        # Three buzzes, then blink
+make flash APP=speaker BOARD=board-m5-core2         # Two tones, tap power to replay
 make flash APP=battery BOARD=board-m5-core2         # Report Core2 battery and button events
 make flash APP=rtc BOARD=board-m5-core2             # Read the Core2 clock
 ```

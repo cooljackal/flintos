@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "speaker"
+publish = false
+version.workspace = true
+edition.workspace = true
+description = "Play two short Core2 test tones"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kernel = { path = "../../../kernel", default-features = false }
+api = { path = "../../../api" }
+
+board = { path = "../../../board" }
+
+[build-dependencies]
+build = { path = "../../../tools/build" }
+
+[features]
+default = ["kernel/debug-level-1"]
