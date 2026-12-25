@@ -143,6 +143,7 @@ fn run() {
                 break;
             }
         }
+        log_info!("RX {:?} states {}", data, states);
         assert_eq!(data, *b"S2RX");
         assert_eq!(states, 3);
         log_info!("PASS GPIO44 transitions and console RX");
@@ -189,6 +190,29 @@ fn run() {
         }
         let mut response = [0; 6];
         let result = spi.exchange(&pattern, &mut response);
+        // Use the BOOT line only as an open-drain clock, then restore it.
+        let boot = esp32s2_io::Pin::new(0).unwrap();
+        let boot_regs = [0x3f409004, gpio + 0x554, gpio + 0x74];
+        let boot_saved = boot_regs.map(read);
+        let enabled = read(gpio + 0x20) & 1;
+        let scl = gpio + 0x154 + 29 * 4;
+        let sda = scl + 4;
+        let inputs = [read(scl), read(sda)];
+        let i2c = unsafe { esp32s2_io::i2c::I2c::start() };
+        unsafe {
+            boot.route(Some(29), true, true).unwrap();
+            boot.connect_input(29);
+            tx.route(Some(30), true, true).unwrap();
+            tx.connect_input(30);
+        }
+        let probe = i2c.exchange(&[0x50], &mut []);
+        write(gpio + 0x28, 1);
+        for (a, v) in boot_regs.into_iter().zip(boot_saved) {
+            write(a, v)
+        }
+        write(gpio + 0x24, enabled);
+        write(scl, inputs[0]);
+        write(sda, inputs[1]);
         tx.set(old != 0).unwrap();
         for (a, v) in regs.into_iter().zip(saved) {
             write(a, v)
@@ -196,6 +220,8 @@ fn run() {
         write(gpio + if en == 0 { 0x34 } else { 0x30 }, 1 << 11);
         sleep_ms(5);
         log_info!("GPIO {} PWM edges {} SPI {:?}", levels, edges, response);
+        log_info!("I2C probe {:?}", probe);
+        assert_eq!(probe, Err(hal::bus::BusError::DeviceNotResponding));
         assert_eq!(levels, 1);
         assert!((16..=22).contains(&edges));
         result.unwrap();

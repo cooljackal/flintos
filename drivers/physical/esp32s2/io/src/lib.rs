@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #![no_std]
+pub mod i2c;
 pub mod pwm;
 pub mod spi;
 use hal::bus::{BusError, BusResult};

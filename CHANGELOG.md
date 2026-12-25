@@ -29,7 +29,9 @@ A kernel that provides a different one refuses to build and points here.
   UART1 loopback and PWM checks. With `EXTRA_FEATURES=serial-test`, send
   `S2RX` at 115200 when prompted with `SEND NOW`. The test temporarily
   drives UART0 TX as GPIO, PWM and SPI2 MOSI with pad loopback, so the
-  serial capture includes binary data. Disconnect other loads on TX.
+  serial capture includes binary data. The I2C0 missing-device probe uses
+  open-drain BOOT (SCL) and TX (SDA). Leave BOOT released and both
+  pins free of other loads.
   The optional `flash-test` writes a marker in a blank final NVS sector.
 
 - **Core2 feedback** (#153, #155). Use `board::active::set_green_led` and
