@@ -173,13 +173,25 @@ pub const IMU_SCL_GPIO: u8 = INTERNAL_I2C_SCL;
 /// referenced for the same layer reason as [`IMU_I2C_ADDR`]; keep them in sync.
 pub const TOUCH_I2C_ADDR: u8 = 0x38;
 
+/// Share I2C0 with the PMIC, touch panel and IMU.
+pub fn rtc_bus() -> hal::Result<&'static i2c_bus::I2cController<esp32_i2c::Esp32I2c>> {
+    crate::i2c_controller(&INTERNAL_I2C_PORT)
+}
+
 /// Logical devices on the internal I2C bus. The IMU is powered off LDO2, which
 /// `power_init` brings up before the app runs, so it is live by the time the
-/// app opens the bus. The display and touch controller come later (#136).
+/// app opens the bus.
 pub const TARGET_DEVICES: &[BusDevice] = &[
     BusDevice {
         name: "imu",
         logical_driver: "mpu6886",
+        bus: "i2c0",
+        cs_pin: None,
+        bus_speed: BusSpeed::Fast400k,
+    },
+    BusDevice {
+        name: "rtc",
+        logical_driver: "bm8563",
         bus: "i2c0",
         cs_pin: None,
         bus_speed: BusSpeed::Fast400k,

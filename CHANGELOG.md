@@ -21,6 +21,9 @@ A kernel that provides a different one refuses to build and points here.
 
 ### Added
 
+- **Core2 clock** (#151). Use `board::active::rtc_bus()` and `bm8563` to read
+  or set a calendar. The `rtc` example reports an unreliable clock separately.
+
 - **Sensor drivers**. Read thermocouples over SPI with `max31855` and
   particulate or distance samples over UART with `pms5003` and `tfmini-s`.
   The new `api::frames::Frames` reader handles partial UART packets and

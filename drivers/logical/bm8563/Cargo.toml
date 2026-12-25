@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "bm8563"
+publish = false
+version.workspace = true
+edition.workspace = true
+description = "BM8563 real-time clock"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+api = { path = "../../../api" }
+
+[dev-dependencies]
+api = { path = "../../../api", features = ["test-support"] }

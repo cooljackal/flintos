@@ -120,6 +120,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "bm8563"
+version = "0.1.0"
+dependencies = [
+ "api",
+]
+
+[[package]]
 name = "bme280"
 version = "0.1.0"
 dependencies = [
@@ -859,6 +866,17 @@ version = "0.1.0"
 dependencies = [
  "hal",
  "soc-rp2040",
+]
+
+[[package]]
+name = "rtc"
+version = "0.1.0"
+dependencies = [
+ "api",
+ "bm8563",
+ "board",
+ "build",
+ "kernel",
 ]
 
 [[package]]

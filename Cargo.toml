@@ -100,6 +100,7 @@ members = [
     "drivers/bus/usb-device",
     "drivers/logical/axp192",
     "drivers/logical/bme280",
+    "drivers/logical/bm8563",
     "drivers/logical/bmi270",
     "drivers/logical/ft6336u",
     "drivers/logical/ili9342c",
