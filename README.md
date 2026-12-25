@@ -9,11 +9,9 @@
    ╚═╝     ╚══════╝╚═╝╚═╝  ╚═══╝   ╚═╝    ╚═════╝ ╚══════╝
 ```
 
-**A preemptive real-time OS for 32-bit microcontrollers, in `no_std` Rust — and
-an AI-friendly codebase to build on.**
+**FlintOS is a preemptive real-time OS for ESP32 and RP2040 boards, written in `no_std` Rust.**
 
-No Kconfig. No CMake. No vendor SDK. No POSIX pretense. `git clone` →
-`make flash BOARD=<your board>` → three tasks running on real silicon.
+[Quickstart](#quickstart) · [Supported boards](#supported-boards) · [Documentation][wiki] · [API reference][apidocs] · [Issues][issues]
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![CI](https://github.com/cooljackal/flintos/actions/workflows/ci.yml/badge.svg)](https://github.com/cooljackal/flintos/actions/workflows/ci.yml)
@@ -23,195 +21,150 @@ No Kconfig. No CMake. No vendor SDK. No POSIX pretense. `git clone` →
 
 ## Status
 
-**Pre-alpha. Don't ship it.** FlintOS boots, schedules and preempts on real
-silicon — Xtensa (ESP32-WROOM, ESP32-PICO) and ARM (Wio RP2040 Mini, Raspberry Pi Pico) — but it
-is young, most drivers are thin, and the API will change.
-
-On ESP32, Wi-Fi runs as a station: it scans, associates, and completes a WPA2-PSK
-handshake in a first-party Rust supplicant, then brings up an IP stack (smoltcp)
-over the link — a DHCP lease, DNS resolution and an outbound TCP connection, on
-hardware ([#68]). BLE is groundwork only. See
-[doc/plan-radio.md](doc/plan-radio.md).
-
-Full docs are at [flintos.dev][wiki], the API reference is at [flintos.dev/api][apidocs],
-and open work lives in [issues] — the source of truth.
-
-✅ verified on hardware · 🧪 host-tested, not yet on silicon · 🚧 partial · ⛔ not implemented · — n/a
+**Pre-alpha. For development and testing only.** Both platforms boot and run preemptive tasks on hardware.
+Drivers are still evolving and the API can change.
 
 ### Kernel
 
-| Feature | Xtensa LX6 | ARM32 (RP2040) |
-|---|---|---|
-| Boots | ✅ | ✅ |
-| Preemptive scheduling, 48 priorities | ✅ | ✅ |
-| Context switch | ✅ | ✅ |
-| Interrupts, nesting, critical sections | ✅ | ✅ |
-| Peripheral interrupt routing | ✅ | ✅ |
-| Tick timer | ✅ | ✅ |
-| Measured CPU clock | ✅ | ✅ [Pico evidence](doc/rp2040-clock-acceptance.md) |
-| Mutexes with priority inheritance | ✅ | ✅ |
-| Queues, task↔task and ISR→task | ✅ | ✅ |
-| Task-vs-ISR race tests | ✅ | ✅ |
-| Watchdogs | ✅ | ✅ |
-| Reset-cause reporting | ✅ | ✅ |
-| Logging, metrics, panic capture | ✅ | ✅ |
-| Stack high-water marks | ✅ | ✅ |
-| Second core · task pinning | ✅ | ✅ |
-| DMA | ✅ | ✅ |
-| Task memory isolation | ⛔ | ✅ [Opt-in compute tasks](doc/rp2040-isolation-acceptance.md) |
+ESP32 (Xtensa LX6) and RP2040 (Arm Cortex-M0+) share these verified features.
 
-RP2040 CPU frequency is measured against its nominal crystal reference, not
-independently calibrated. Opt-in isolated compute tasks have private guarded
-stacks/data and a restricted supervisor-call API, verified on both Pico cores.
-Ordinary tasks/drivers remain trusted; general userspace IPC and DMA are not
-provided. See [isolation limits](doc/rp2040-isolation-acceptance.md) and the
-[capability audit](doc/rp2040-capability-audit.md) for hardware sources and gaps.
+| Area | Available on both platforms |
+|---|---|
+| Scheduling | 48 priorities, 1 ms tick, round-robin scheduling, context switching and task pinning on both cores |
+| Interrupts | Routing, nesting, critical sections and task/interrupt race tests |
+| Communication | Bounded queues between tasks and from interrupts, mutexes with priority inheritance |
+| Diagnostics | Logging, metrics, panic capture, stack high-water marks and reset causes |
+| Hardware | Watchdogs, DMA and CPU clock measurement |
+
+On RP2040, [clock measurements](doc/rp2040-clock-acceptance.md) use the nominal
+crystal frequency. Only RP2040 supports [isolated compute tasks](doc/rp2040-isolation-acceptance.md).
+They have guarded stacks, private data and a restricted API on both cores.
+Ordinary tasks and drivers remain trusted. See the [capability audit](doc/rp2040-capability-audit.md).
 
 ### Peripherals
 
-Dedicated on-chip peripherals unless a row explicitly names another route.
-A dash does not rule out a future PIO or external-device implementation.
+✅ Verified on hardware · 🚧 Partial support · ⛔ No driver · — No dedicated hardware
 
-| Peripheral | Xtensa LX6 | ARM32 (RP2040) |
+| Peripheral | ESP32 | RP2040 |
 |---|---|---|
-| UART · GPIO · pin routing | ✅ | ✅ |
-| I²C · SPI | ✅ | ✅ |
-| PWM · Hardware timers | ✅ | ✅ |
-| ADC | ✅ | ✅ |
-| Second ADC † · DAC † | ✅ | — |
+| UART, GPIO and pin routing | ✅ | ✅ |
+| I²C and SPI | ✅ | ✅ [Polled transfers](doc/rp2040-bus-acceptance.md) |
+| PWM, hardware timers and ADC | ✅ | ✅ |
+| Flash key/value storage | ✅ | ✅ [Reserved 16 KiB](doc/rp2040-flash-acceptance.md) |
+| ADC2 and DAC | ✅ Loopback | — |
+| CAN (TWAI) and I²S | ✅ Loopback | — |
 | RMT pulse generator | ✅ | — |
 | Cryptographic hardware RNG | ✅ | — |
-| Flash key/value | ✅ | ✅ |
-| Dedicated CAN (TWAI) † · I2S † | ✅ | — |
-| Wi-Fi · BLE | 🚧 | — |
-| Wio ESP8285 Wi-Fi companion | — | ⛔ [#176](https://github.com/cooljackal/flintos/issues/176) |
-| Touch controller | ⛔ | — |
-| Dedicated SD/SDIO controller | ⛔ | — |
-| SD card over SPI | ⛔ | ⛔ [#28](https://github.com/cooljackal/flintos/issues/28) |
-| Ethernet MAC | ⛔ | — |
-| Programmable I/O (PIO) engine | — | ✅ [Polled subset](doc/rp2040-pio-acceptance.md) |
-| USB device (CDC) | — | ✅ |
+| On-chip touch pads | 🚧 Raw measurements | — |
+| Wi-Fi | 🚧 [Station mode][#68] | — |
+| Bluetooth LE | 🚧 [Controller groundwork](https://github.com/cooljackal/flintos/issues/66) | — |
+| Ethernet MAC | ⛔ [#70](https://github.com/cooljackal/flintos/issues/70) | — |
+| SD/SDIO controller | ⛔ | — |
+| SD card over SPI | ⛔ [#28](https://github.com/cooljackal/flintos/issues/28) | ⛔ |
+| Programmable I/O | — | ✅ [Polled subset](doc/rp2040-pio-acceptance.md) |
+| USB device | — | ✅ [CDC serial](doc/rp2040-usb-acceptance.md) |
 | USB host | — | ⛔ [#177](https://github.com/cooljackal/flintos/issues/177) |
 
-The Wio companion row applies only to that board, not the plain Pico. It needs
-its own driver and integration with the shared networking work; it is not a
-native RP2040 radio. No ARM network path is currently verified.
+**Networking.** On ESP32, the Rust WPA2-PSK client and smoltcp have completed
+association, DHCP, DNS and outbound TCP on hardware. See the [radio plan](doc/plan-radio.md).
+The Wio RP2040 Mini has a separate [ESP8285 Wi-Fi chip](https://github.com/cooljackal/flintos/issues/176).
+Networking on RP2040 remains unverified.
 
-† Verified on a DevKitC by an on-chip loopback self-test (no external hardware):
-DAC→ADC2 readback, ADC2 refusing while the radio owns the SAR, TWAI self-receive,
-I2S DMA through a one-pad loop. Not claimed: analog accuracy, a real CAN bus.
+<details>
+<summary>Hardware test coverage and limits</summary>
 
-The RP2040 ADC was verified on a Pico with 1,024 internal-temperature samples.
-RP2040 entropy is a conditioned best-effort seed from spaced ring-oscillator
-samples; the chip has no cryptographic hardware RNG, and FlintOS does not claim one.
+- **ESP32 loopback.** DevKitC tests cover DAC to ADC2, ADC2 contention with the radio,
+  CAN self-receive and one-pad I²S DMA. They do not establish analog accuracy or
+  interoperability on a physical CAN bus.
+- **Pico ADC and entropy.** The ADC test sampled the internal temperature sensor
+  1,024 times. Ring oscillator samples provide a best-effort seed only.
+- **Pico buses.** Tests covered 4,096 SPI loopback bytes, 1,001 wired I²C transactions
+  and timeout recovery. The drivers lack SPI chip-select handling, peripheral DMA
+  and I²C address-only scans.
+- **Pico flash.** Tests covered both cores, reset persistence, interrupted writes
+  and watchdog recovery. Compaction can lose data on power failure.
+  Read the [flash test instructions](doc/rp2040-flash-acceptance.md) before erasing storage.
+- **Pico USB.** Tests covered CDC streaming, UF2 updates, reconnects and SWD recovery.
+  Check [USB requirements](doc/rp2040-usb-acceptance.md) for GPIO15/16 reservations
+  on earlier chips.
 
-RP2040 buses were verified on a Pico: 4,096 SPI internal-loopback bytes and
-1,001 wired I²C write/repeated-start/read transactions (8,008 payload bytes),
-including recovery after a missing-device response and forced timeouts on both
-controllers. These are polled drivers; SPI chip-select, peripheral DMA and I²C
-address-only scans are not provided. See [bus acceptance](doc/rp2040-bus-acceptance.md).
-
-RP2040 flash/key-value storage was verified on the Pico in a reserved 16 KiB
-partition, including writes from both cores, reset persistence, torn-tail
-recovery and automatic watchdog recovery while flash execution is disabled.
-Existing whole-store compaction is not power-loss atomic. See
-[flash acceptance](doc/rp2040-flash-acceptance.md) before running the destructive test.
-
-RP2040 USB device mode was verified on the Pico: CDC byte streaming, native
-reset/UF2 update/reconnect and fresh-result checks, with watchdog and bounded
-SWD fallback tests. USB host mode and other device classes are not provided.
-See [USB acceptance](doc/rp2040-usb-acceptance.md) for the private-test identity,
-optional 125 MHz CPU profile and old-silicon GPIO15/16 reservation.
+</details>
 
 ### Device drivers
 
-Real parts you attach — one part number each, MCU-agnostic (`drivers/logical/`).
+Drivers live in [drivers/logical](drivers/logical/). 🧪 means host tests only.
 
-| Device | What it is | Status |
+| Device | Function | Tested on |
 |---|---|---|
-| MPU6886 | 6-axis IMU (accelerometer + gyro) | ✅ |
-| WS2812 / SK6812 | Addressable RGB LED | ✅ |
-| AXP192 | Power-management IC — rails + battery status | ✅ |
-| BMI270 | 6-axis IMU | 🧪 |
-| BME280 | Temperature / humidity / pressure sensor | 🧪 |
-| SSD1306 | 128×64 monochrome OLED display | 🧪 |
-| ILI9342C | 320×240 RGB565 SPI LCD (M5Core2) | ✅ |
-| FT6336U | Capacitive touchscreen controller | ✅ |
+| AXP192 | Power rails, battery status, green LED and vibration motor | ✅ Core2 |
+| FT6336U | Capacitive touchscreen | ✅ Core2 |
+| ILI9342C | 320×240 SPI LCD with DMA | ✅ Core2 |
+| MPU6886 | Accelerometer and gyroscope | ✅ Core2 and Atom Matrix |
+| WS2812 / SK6812 | Addressable RGB LEDs | ✅ Atom boards |
+| BMI270 | Motion sensor identification | 🧪 Host |
+| BME280 | Temperature, humidity and pressure | 🧪 Host |
+| SSD1306 | 128×64 monochrome OLED | 🧪 Host |
 
 ### Logical drivers
 
-No hardware of their own — pure code over a device contract (`lib/`), portable to
-any part that keeps the contract. See [Libraries](https://flintos.dev/developers/libraries/).
-
-| Driver | What it is | Status |
-|---|---|---|
-| LED panel geometry | `(x, y)` → LED-chain index mapper (`led-matrix`) | ✅ |
-| LED strip effects | Effects over the `LedStrip` contract (`led-strip`) | ✅ |
+The [LED libraries](https://flintos.dev/developers/libraries/) map panel
+coordinates to LED indices (`led-matrix`) and apply strip effects (`led-strip`).
+Both have run on hardware.
 
 ### Build and test
 
-| Check | Status |
+| Goal | Command |
 |---|---|
-| Host unit tests | ✅ 1,216 passing test executions, kernel included — `make test-host` |
-| Xtensa on-target self-tests | ✅ 32 pass, 1 skip on a WROOM — `make test-target` |
-| RP2040 on-target self-tests | ✅ 10 suites over SWD on a Pico — the `test-arm-*` targets (clock, PIO, MPU isolation, mutex, races, PWM, ADC/entropy, DMA, I/O, buses) |
-| Layer boundary + package naming | ✅ enforced in CI |
-| Image size, per region | `make size` |
-| ABI versioning + upgrade path | `make upgrade` |
-
----
+| Run host tests | `make test-host` |
+| Run ESP32 self-tests | `make test-target BOARD=board-esp32-devkitc` |
+| Run RP2040 tests | `make test-arm-target` or a specific `test-arm-*` target |
+| Check dependency layers and package names | `make check-layers` and `make check-names` |
+| Report size after building the DevKitC demo | `make size BOARD=board-esp32-devkitc` |
+| Check app compatibility without pulling changes | `make upgrade PULL=0` |
 
 ## Supported boards
 
-| Board | Arch / SoC | Status |
+Use the exact `BOARD` value in build and flash commands. There is no default.
+
+| Board | `BOARD` | Hardware coverage |
 |---|---|---|
-| ESP32-DevKitC / WROOM-32 | Xtensa LX6 / ESP32 | ✅ verified — reference board; rev 1 & rev 3, full self-test suite + Wi-Fi/IP stack |
-| M5Stack Atom Matrix | Xtensa LX6 / ESP32-PICO | ✅ verified — LED panel, IMU, ADC |
-| M5Stack Atom Lite | Xtensa LX6 / ESP32-PICO | ✅ verified — one LED |
-| M5Stack Core2 | Xtensa LX6 / ESP32-D0WDQ6 | ✅ verified — AXP192 power rails + battery, MPU6886 IMU, ILI9342C LCD (SPI-DMA fills/blits/throughput), FT6336U touch, and flash write/erase, all on hardware |
-| Wio RP2040 Mini | ARMv6-M / RP2040 | ✅ verified — kernel suite, both cores |
-| Raspberry Pi Pico | ARMv6-M / RP2040 | ✅ verified — kernel, peripherals and native USB device transport |
-| ESP32-WROVER | Xtensa LX6 / ESP32 | 🟡 manifest written, never flashed |
+| ESP32-DevKitC / WROOM-32 | `board-esp32-devkitc` | ✅ Reference board, rev 1 and 3, self-tests and Wi-Fi/IP |
+| M5Stack Atom Matrix | `board-m5-atom-matrix` | ✅ LED panel, motion sensor and ADC |
+| M5Stack Atom Lite | `board-m5-atom-lite` | ✅ RGB LED |
+| M5Stack Core2 | `board-m5-core2` | ✅ Power, motion, LCD, touch, flash, green LED and vibration |
+| Raspberry Pi Pico | `board-raspberry-pi-pico` | ✅ Kernel, peripherals and native USB |
+| Wio RP2040 Mini | `board-wio-rp2040-mini` | ✅ Kernel on both cores |
+| ESP32-WROVER | `board-esp32-wrover` | 🟡 Manifest only, awaiting a hardware test |
 
-Full list, pinouts and register maps in the [docs][boards]. Adding a board is one
-manifest file — see [Adding a Board][add-board].
-
-**What we want most:** flash the 🟡 row, or any board not listed, and tell us
-what happened. A garbled serial dump is a useful result — bringing up the
-WROOM-32 found two real bugs in a day.
-
----
+See [pinouts and register maps][boards] or [add a board][add-board].
+If you try a WROVER or an unlisted board, please [share the serial log][issues].
 
 ## Quickstart
 
+For ESP32, install Espressif’s Rust toolchain and flash utility first.
+See the [setup guide][quickstart] for prerequisites and sample boot output.
+
 ```bash
+cargo install espup espflash
+espup install
+. "$HOME/export-esp.sh"  # On Windows, use export-esp.ps1
+
 git clone https://github.com/cooljackal/flintos
 cd flintos
 make flash BOARD=board-esp32-devkitc
 ```
 
-That builds `apps/examples/demo`, flashes over USB, and opens a monitor.
-Xtensa needs Espressif's Rust fork first — `cargo install espup espflash &&
-espup install`, then `. $HOME/export-esp.sh` (`export-esp.ps1` on Windows).
-Full setup and the "what a healthy boot looks like" walkthrough:
-[Quickstart][quickstart].
-
-**`BOARD` is required, no default.** A wrong pin map looks like a broken board,
-not a build error, so `make flash` with no board lists them and stops.
+This flashes the three-task demo and opens the serial monitor.
+Run `make apps` to list applications or try one of these examples.
 
 ```bash
-make apps                                          # what you can flash
-make flash APP=hello BOARD=board-esp32-devkitc     # minimal one-task template
-make flash APP=imu   BOARD=board-m5-atom-matrix    # onboard IMU over I²C
-make flash APP=smp   BOARD=board-m5-atom-matrix    # starts the second core
+make flash APP=hello    BOARD=board-esp32-devkitc   # One task
+make flash APP=imu      BOARD=board-m5-atom-matrix  # Motion sensor
+make flash APP=smp      BOARD=board-m5-atom-matrix  # Second core
+make flash APP=feedback BOARD=board-m5-core2        # Three buzzes, then blink
 ```
 
-`DEBUG` defaults to `debug-level-1` (dev). `debug-level-0` compiles logging out
-entirely. Board features: `board-esp32-devkitc`, `board-m5-atom-lite`,
-`board-m5-atom-matrix`, `board-m5-core2`, `board-raspberry-pi-pico`,
-`board-wio-rp2040-mini`, `board-esp32-wrover`.
-
----
+Logging defaults to `DEBUG=debug-level-1`. Use `DEBUG=debug-level-0` to compile it out.
 
 ## Writing a task
 
@@ -251,25 +204,11 @@ Full tutorial: [Tutorial: Hello World][tutorial].
 
 ---
 
-## What it is / isn't
+## Design limits
 
-- **Preemptive from line one** — 48 priorities, round-robin within a level,
-  priority inheritance, 1 ms tick. Not a cooperative loop that grew a scheduler.
-- **A three-layer driver model, enforced in CI** — a new sensor is *only* a
-  device driver; a new peripheral is *only* a register driver. A lint fails the
-  build if the two ever touch. See [Architecture][arch].
-- **Debugging at zero release cost** — levelled logging, metrics, high-water
-  marks and postmortem capture, all compiled out when the feature is off.
-- **Not POSIX, not 64-bit.** Ordinary tasks share a trusted protection domain.
-  RP2040 additionally supports explicit isolated compute tasks with a restricted
-  API; it does not transparently isolate existing applications or drivers.
-
-**Skip it if** you need general-purpose userspace isolation, a filesystem
-today, or something production-proven — reach for
-[FreeRTOS](https://www.freertos.org), [Zephyr](https://zephyrproject.org) or
-[Embassy](https://embassy.dev).
-
----
+FlintOS targets 32-bit microcontrollers. It has no POSIX layer, filesystem
+or general-purpose userspace isolation. The [architecture guide][arch] explains
+how CI keeps device drivers separate from peripheral registers.
 
 ## Project layout
 
@@ -303,10 +242,10 @@ make               # list every target, with what it does
 make test-host     # unit tests, every crate, no hardware
 make lint          # clippy, warnings denied
 make check-layers  # three-layer boundary enforcement
-make size          # where the image's bytes went, per region
+make check-all     # check Xtensa and Arm targets
 ```
 
-Before every commit: `make test-host && make lint && make check-layers`.
+Before every commit: `make test-host && make lint && make check-layers && make check-all`.
 See [CONTRIBUTING.md](CONTRIBUTING.md) — commits need a DCO sign-off
 (`git commit -s`).
 
