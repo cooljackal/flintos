@@ -49,7 +49,7 @@ unsafe fn i2c_write(block: u8, host: u8, reg_add: u8, data: u8) {
     f(block, host, reg_add, data);
 }
 #[inline]
-unsafe fn delay_us(us: u32) {
+pub(crate) unsafe fn delay_us(us: u32) {
     let f: extern "C" fn(u32) = core::mem::transmute(ETS_DELAY_US);
     f(us);
 }

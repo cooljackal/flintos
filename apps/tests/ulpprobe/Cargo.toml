@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "ulpprobe"
+publish = false
+version.workspace = true
+edition.workspace = true
+description = "Wake from the classic ESP32 ULP FSM"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+soc-esp32 = { path = "../../../soc/esp32" }
+kernel = { path = "../../../kernel", default-features = false }
+api = { path = "../../../api" }
+
+board = { path = "../../../board" }
+
+[build-dependencies]
+build = { path = "../../../tools/build" }
+
+[features]
+default = ["kernel/debug-level-1"]

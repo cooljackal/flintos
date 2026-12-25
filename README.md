@@ -67,6 +67,7 @@ See [S2 hardware checks](doc/esp32s2-acceptance.md) for setup and limits.
 | Flash key/value storage | ✅ | ✅ Scratch sector | ✅ [Reserved 16 KiB](doc/rp2040-flash-acceptance.md) |
 | ADC2 and DAC | ✅ Loopback | ⛔ | — |
 | CAN (TWAI) and I²S | ✅ Loopback | ⛔ | — |
+| ULP coprocessor | ✅ FSM counter and deep-sleep wake (`ulpprobe`) | ⛔ | — |
 | RMT pulse generator | ✅ | ⛔ | — |
 | Cryptographic hardware RNG | ✅ | 🚧 Activity only | — |
 | On-chip touch pads | 🚧 Raw measurements | ⛔ | — |

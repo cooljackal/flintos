@@ -31,9 +31,8 @@
 //!
 //! # Wake sources
 //!
-//! Timer only. RTC-GPIO, touch and ULP wake are separate pad/analog paths
-//! (`esp_sleep_enable_ext1_wakeup`, `..._touchpad_wakeup`, `..._ulp_wakeup`)
-//! and are deferred. A caller that needs them must not rely on this module.
+//! RTC timer wake is always armed. [`crate::ulp`] can also request a ULP
+//! wake during deep sleep. RTC GPIO and touch wake are not configured.
 //!
 //! # Register facts
 //!
@@ -380,16 +379,16 @@ unsafe fn light_init() {
 /// # Safety
 /// Starts the sleep FSM. The caller must have armed a wake source, or the CPU
 /// halts with nothing to wake it.
-unsafe fn enter() -> Result<(), SleepError> {
+unsafe fn enter(triggers: u32) -> Result<(), SleepError> {
     unsafe {
         // rtc_sleep_start: REG_SET_FIELD(WAKEUP_STATE, WAKEUP_ENA, wakeup_opt).
         reg::modify(
             reg::at(WAKEUP_STATE, 0),
             WAKEUP_ENA_MASK,
-            (TIMER_TRIG_EN << WAKEUP_ENA_SHIFT) & WAKEUP_ENA_MASK,
+            (triggers << WAKEUP_ENA_SHIFT) & WAKEUP_ENA_MASK,
         );
-        // reject_opt = wakeup_opt for a timer-only sleep (sleep_modes.c:417).
-        reg::write(reg::at(SLP_REJECT_CONF, 0), TIMER_TRIG_EN);
+        // reject_opt = wakeup_opt for selected wake sources (sleep_modes.c:417).
+        reg::write(reg::at(SLP_REJECT_CONF, 0), triggers);
         // Clear any stale wake/reject flag before starting.
         reg::write(reg::at(INT_CLR, 0), SLP_WAKEUP_INT | SLP_REJECT_INT);
         // Start the FSM.
@@ -433,7 +432,7 @@ pub unsafe fn light_sleep(sleep_us: u64) -> Result<u64, SleepError> {
         light_init();
         // Flush the console before the clock moves, or bytes mid-flight garble.
         drain_console();
-        match enter() {
+        match enter(TIMER_TRIG_EN) {
             Ok(()) => {
                 // rtc_sleep_finish: restore DBG_ATTEN to its default. light_init
                 // zeroed it for the sleep, and set_240mhz does not touch the
@@ -476,13 +475,17 @@ pub unsafe fn light_sleep(sleep_us: u64) -> Result<u64, SleepError> {
 /// Powers the CPU down. Everything in SRAM is lost. As [`light_sleep`], the
 /// timer wake must stay armed.
 pub unsafe fn deep_sleep(sleep_us: u64) -> Result<(), SleepError> {
+    unsafe { deep_sleep_with(sleep_us, 0) }
+}
+
+pub(crate) unsafe fn deep_sleep_with(sleep_us: u64, extra: u32) -> Result<(), SleepError> {
     unsafe {
         arm_timer(sleep_us)?;
         // rtc_sleep_init cfg.deep_slp: power the digital core down so wake is a
         // reset. Set last, so an error in arming the timer above leaves the
         // chip in a normal (returnable) state.
         reg::set(reg::at(DIG_PWC, 0), DG_WRAP_PD_EN);
-        match enter() {
+        match enter(TIMER_TRIG_EN | extra) {
             Ok(()) => Ok(()), // unreachable on hardware: the chip has reset
             Err(e) => {
                 // Undo the power-down so the caller is not left primed to lose

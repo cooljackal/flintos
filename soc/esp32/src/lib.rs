@@ -68,6 +68,7 @@ pub mod reset;
 pub mod rtc;
 pub mod sar;
 pub mod sleep;
+pub mod ulp;
 
 pub use ctrl::{I2cCtrl, I2cPort, SpiCtrl, SpiPort, UartCtrl, UartPort};
 pub use pinmux::Esp32PinMux;
