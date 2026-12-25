@@ -60,7 +60,7 @@ See [S2 hardware checks](doc/esp32s2-acceptance.md) for setup and limits.
 ✅ Verified on hardware · 🚧 Partial support · ⛔ No driver · — No dedicated hardware
 
 | Peripheral | ESP32 | ESP32-S2 (LX7) | RP2040 |
-|---|---| --- |---|
+|---|---|---|---|
 | UART, GPIO and pin routing | ✅ | ✅ UART1 loopback | ✅ |
 | I²C and SPI | ✅ | 🚧 Simulated I²C peer, SPI2 loopback | ✅ [Polled transfers](doc/rp2040-bus-acceptance.md) |
 | PWM, hardware timers and ADC | ✅ | ✅ ADC1 raw | ✅ |
@@ -71,8 +71,8 @@ See [S2 hardware checks](doc/esp32s2-acceptance.md) for setup and limits.
 | RMT pulse generator | ✅ | ⛔ | — |
 | Cryptographic hardware RNG | ✅ | 🚧 Activity only | — |
 | On-chip touch pads | 🚧 Raw measurements | ⛔ | — |
-| Wi-Fi | 🚧 [Station mode][#68] | ⛔ | — |
-| Bluetooth LE | 🚧 [Advertising and GATT probe](https://github.com/cooljackal/flintos/issues/66) | — | — |
+| Wi-Fi | 🚧 [WPA2 station](#esp32-networking) | ⛔ | — |
+| Bluetooth LE | 🚧 [Advertising and GATT](#esp32-networking) | — | — |
 | Ethernet MAC | ⛔ [#70](https://github.com/cooljackal/flintos/issues/70) | — | — |
 | SD/SDIO controller | ⛔ | — | — |
 | SD card over SPI | ⛔ [#28](https://github.com/cooljackal/flintos/issues/28) | ⛔ | ⛔ |
@@ -80,10 +80,18 @@ See [S2 hardware checks](doc/esp32s2-acceptance.md) for setup and limits.
 | USB device | — | 🚧 Endpoint tests | ✅ [CDC serial](doc/rp2040-usb-acceptance.md) |
 | USB host | — | ⛔ | ⛔ [#177](https://github.com/cooljackal/flintos/issues/177) |
 
-**Networking.** On ESP32, the Rust WPA2-PSK client and smoltcp have completed
-association, DHCP, DNS and outbound TCP on hardware. The `wificonnect` probe
-keeps DHCP running after HTTP and refreshes the gateway every 30 seconds.
-WPA2 group-key rotation has a simulated access point test. See the [radio plan](doc/plan-radio.md).
+### ESP32 networking
+
+The M5Stack Core2 runs Wi-Fi and Bluetooth LE in separate firmware images.
+
+| Feature | Verified on Core2 | Current limits |
+|---|---|---|
+| WPA2 station | DHCP, DNS and TCP via smoltcp. A 12-minute run stayed connected. | Joining sometimes timed out. Group-key rotation was tested with a simulated access point. |
+| HTTP and HTTPS | Both returned HTTP 200 from `example.com`. HTTPS uses embedded-tls with TLS 1.3. | The HTTPS probe pins the server’s public key. [Update the pin](doc/plan-radio.md#phase-6--network-stack) when the key changes. |
+| Bluetooth LE | A Windows client discovered `FlintOS`, connected, wrote and read back a byte, then reconnected. | One unpaired connection. Anyone nearby can change the test byte. |
+
+[Run the Core2 radio tests](#core2-radio-tests) · [Radio implementation notes](doc/plan-radio.md)
+
 The Wio RP2040 Mini has a separate [ESP8285 Wi-Fi chip](https://github.com/cooljackal/flintos/issues/176).
 Networking on RP2040 remains unverified.
 
@@ -156,7 +164,7 @@ Use the exact `BOARD` value in build and flash commands. There is no default.
 | ESP32-DevKitC / WROOM-32 | `board-esp32-devkitc` | ✅ Reference board, rev 1 and 3, self-tests and Wi-Fi/IP |
 | M5Stack Atom Matrix | `board-m5-atom-matrix` | ✅ LED panel, motion sensor and ADC |
 | M5Stack Atom Lite | `board-m5-atom-lite` | ✅ RGB LED |
-| M5Stack Core2 | `board-m5-core2` | ✅ Power, RTC, motion, LCD, touch, flash, speaker, LED and vibration |
+| M5Stack Core2 | `board-m5-core2` | ✅ Power, RTC, motion, LCD, touch, flash, speaker, LED, vibration and [radio tests](#esp32-networking) |
 | Raspberry Pi Pico | `board-raspberry-pi-pico` | ✅ Kernel, peripherals and native USB |
 | Wio RP2040 Mini | `board-wio-rp2040-mini` | ✅ Kernel on both cores |
 | ESP32-WROVER | `board-esp32-wrover` | 🟡 Manifest only, awaiting a hardware test |
@@ -194,6 +202,24 @@ make flash APP=rtc BOARD=board-m5-core2             # Read the Core2 clock
 ```
 
 Logging defaults to `DEBUG=debug-level-1`. Use `DEBUG=debug-level-0` to compile it out.
+
+### Core2 radio tests
+
+Run `make blobs` once to fetch the pinned Espressif libraries. Replace `COM3`
+with your board’s serial port. Each command flashes a separate test.
+
+| Test | Command |
+|---|---|
+| HTTP | `make flash APP=wificonnect BOARD=board-m5-core2 PORT=COM3 EXTRA_FEATURES=blobs` |
+| HTTPS | `make flash APP=wificonnect BOARD=board-m5-core2 PORT=COM3 EXTRA_FEATURES=https` |
+| Bluetooth LE | `make test-target APP=bleprobe BOARD=board-m5-core2 PORT=COM3` |
+
+- **Wi-Fi** uses `FLINT_WIFI_SSID` and `FLINT_WIFI_PASS` from the environment or
+  the git-ignored `.env` file in the repository root. The build embeds these
+  credentials in the firmware. Keep the resulting image private.
+- **Bluetooth LE** requires a BLE adapter on the host and the Python
+  [Bleak](https://pypi.org/project/bleak/) package. The test connects automatically
+  and checks that the value it reads matches the byte it wrote.
 
 ## Writing a task
 
@@ -290,4 +316,3 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) — commits need a DCO sign-off
 [tutorial]: https://flintos.dev/tutorials/hello-world/
 [arch]: https://flintos.dev/developers/architecture/
 [add-board]: https://flintos.dev/developers/adding-a-board/
-[#68]: https://github.com/cooljackal/flintos/issues/68
