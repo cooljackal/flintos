@@ -92,7 +92,51 @@ Upgrading becomes changing the rev — explicit and reviewable. This isn't fully
 supported yet; see
 [#45](https://github.com/cooljackal/flintos/issues/45).
 
+## Migration notes
+
+### Reserved flash
+
+Previously an RP2040 image could occupy all 2 MiB. Back up any data at offsets 0x1fc000 through 0x1fffff before upgrading. Move custom partitions below 0x1fc000 and reserve the final 16 KiB for settings. Replace constant construction of `FlashStorage::nvs()` with one exclusive runtime open during initialization.
+
+### Bus configuration
+
+Replace `BusConfig::Uart { ... }` with `BusConfig::uart_8n1(tx, rx, baud)` for 8N1. Move `PhysicalBus::raw_transfer` implementations to `PhysicalTransfer::exchange(&self, tx, rx)`. Keep initialization on `PhysicalBus`, remove `set_enabled` calls and use `fifo_exchange` for direct SPI transfers of up to 64 bytes. Then declare ABI 2.
+
+### Shared buses
+
+Replace each addressed `I2cBus` with a device from one shared controller. Create `let ctrl = I2cController::new(phys);` once and pass `&ctrl.device(addr)` to the driver, binding the device to a local variable if the driver outlives the statement. Change stored `BusHandle` fields to `BusHandle<'a>` and carry the lifetime on the driver. Move interrupt-time bus calls into a task because the shared bus takes a mutex.
+
+### Physical driver paths
+
+Change paths such as `drivers/physical/esp32-gpio` to `drivers/physical/esp32/gpio`. Keep the Cargo package name `esp32-gpio`.
+
+### Peripheral crates
+
+Replace `use soc_esp32::rmt::Rmt;` with `use esp32_rmt::Rmt;` and add the `esp32-rmt` dependency. Direct watchdog and RNG users should add `esp32-wdt` and `esp32-rng` respectively. Users of `kernel::watchdog` and `kernel::rng` need no edits.
+
+### Atom selection
+
+Replace `BOARD=board-m5-atom` in scripts and feature lists with `board-m5-atom-lite` for the single LED or `board-m5-atom-matrix` for the 5x5 panel.
+
+### Application entry
+
+Replace `kernel::flint_app!(main);` with an explicit ABI declaration. For the current tree, apply the bus changes above first, then use `kernel::flint_app!(main, abi = 2);`.
+
+### Package names
+
+Drop the `flint-` prefix in Cargo dependencies and the `flint_` prefix in Rust imports. For example, `flint-api` becomes `api` and `use flint_api::task;` becomes `use api::task;`.
+
+### Workspace paths
+
+Update relative dependency paths and build scripts. Replace `flint-hal/` with `hal/`, `arch/flint-arch-xtensa/` with `arch/xtensa/`, `soc/flint-soc-esp32/` with `soc/esp32/` and `flint-build/` with `tools/build/`.
+
+### Test feature
+
+Replace `phase0-tests` with `self-test` in feature forwarding and build commands. For example, use `--features kernel/self-test`.
+
 ## For contributors
+
+For each new breaking change, add a uniquely titled migration note above. Show the old usage and its replacement. Link the changelog item to that heading using the same format as the existing entries.
 
 CI fails a pull request that touches `api/`, `hal/` or `board/` without
 updating `CHANGELOG.md`. Those crates are what applications compile against, so

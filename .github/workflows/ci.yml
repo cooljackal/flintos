@@ -160,6 +160,9 @@ jobs:
           echo "::error::This PR changes api/, hal/ or board/ but does not touch CHANGELOG.md. Applications compile against those crates, so a change here can break code in a repository nobody on this PR can see. Add an entry saying what to do about it -- under Breaking if it is. If the change genuinely cannot affect an application, say so in the Added or Fixed section rather than skipping the file."
           exit 1
 
+      - name: Check migration links for every breaking change
+        run: python3 tools/check-migrations.py
+
   dco:
     name: DCO sign-off
     runs-on: ubuntu-latest
@@ -311,3 +314,14 @@ jobs:
             fi
           done
           exit "$status"
+
+      # Last step in this disposable checkout. Replace only the example, so
+      # its original manifest and source exercise today's kernel and API.
+      - name: Build the pinned ABI 2 demo against the current tree
+        run: |
+          . "$HOME/export-esp.sh"
+          pin=3a516d2720b7883ce7a0996d9e915ea8397dcdb2
+          git fetch --no-tags --depth=1 origin "$pin"
+          git restore --source="$pin" --worktree -- apps/examples/demo
+          cargo +esp build --target xtensa-esp32-none-elf -Z build-std=core,compiler_builtins \
+            -p demo --no-default-features --features kernel/board-esp32-devkitc,kernel/debug-level-1

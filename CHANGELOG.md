@@ -168,7 +168,8 @@ A kernel that provides a different one refuses to build and points here.
 
 ### Breaking
 
-- **RP2040 images reserve the last 16 KiB of their 2 MiB flash for NVS** (#171).
+- [Migration guide](https://flintos.dev/users/upgrading/#reserved-flash)
+  **RP2040 images reserve the last 16 KiB of their 2 MiB flash for NVS** (#171).
   Keep firmware/custom partitions out of offsets `0x1fc000..0x200000` and follow
   the [flash acceptance contract](doc/rp2040-flash-acceptance.md). The destructive
   fixture erases that region; normal image installation does not migrate old
@@ -177,7 +178,8 @@ A kernel that provides a different one refuses to build and points here.
   driver selection and can refuse an open; duplicate RP2040 opens are rejected.
   ESP32 retains its existing partition and physical flash implementation.
 
-- **ABI 2. `BusConfig`'s variants are now named structs, and `PhysicalBus`
+- [Migration guide](https://flintos.dev/users/upgrading/#bus-configuration)
+  **ABI 2. `BusConfig`'s variants are now named structs, and `PhysicalBus`
   split into `PhysicalTransfer` (`&self` traffic) + `PhysicalBus` (`&mut init`).**
   An application that builds a bus config or names the physical trait must
   change; declare `abi = 2`.
@@ -202,7 +204,8 @@ A kernel that provides a different one refuses to build and points here.
   every transfer returned `Err`). esp32-spi's inherent 64-byte `transfer` is
   now `fifo_exchange`, returning `Err(InvalidConfig)` past 64 bytes.
 
-- **Layer-2/3 bus surface: by-value wrappers, an I²C controller/device split,
+- [Migration guide](https://flintos.dev/users/upgrading/#shared-buses)
+  **Layer-2/3 bus surface: by-value wrappers, an I²C controller/device split,
   `BusHandle<'a>`, and shared-bus locking** (#114, #115, #116). Still ABI 2 —
   `BusHandle`'s runtime layout is unchanged (a lifetime is zero-cost), and only
   code that names these types changes; declare `abi = 2`.
@@ -366,7 +369,8 @@ A kernel that provides a different one refuses to build and points here.
 
 ### Breaking
 
-- **Layer-1 drivers are grouped by SoC.** `drivers/physical/esp32-uart/` is now
+- [Migration guide](https://flintos.dev/users/upgrading/#physical-driver-paths)
+  **Layer-1 drivers are grouped by SoC.** `drivers/physical/esp32-uart/` is now
   `drivers/physical/esp32/uart/`, and the same for the other seven. Package
   names are unchanged — `esp32-uart` is still `esp32-uart` — so only a `path =`
   in an out-of-tree application needs editing:
@@ -382,7 +386,8 @@ A kernel that provides a different one refuses to build and points here.
   land nowhere near this one's — grouping by peripheral name rather than by the
   thing that decides whether two crates share anything.
 
-- **RMT, the watchdogs and the RNG moved out of `soc-esp32` into their own
+- [Migration guide](https://flintos.dev/users/upgrading/#peripheral-crates)
+  **RMT, the watchdogs and the RNG moved out of `soc-esp32` into their own
   physical drivers.** A peripheral is something you write a driver for; the SoC
   crate holds what every driver needs underneath it.
 
@@ -397,7 +402,8 @@ A kernel that provides a different one refuses to build and points here.
   `kernel::rng` and `kernel::watchdog` are unchanged — the kernel re-exports
   them from the new crates.
 
-- **`board-m5-atom` split into `board-m5-atom-lite` and
+- [Migration guide](https://flintos.dev/users/upgrading/#atom-selection)
+  **`board-m5-atom` split into `board-m5-atom-lite` and
   `board-m5-atom-matrix`.** The Atom Lite has one LED and the Atom Matrix has a
   5×5 panel on the same pin, and one feature could not tell them apart — an
   application told only `RGB_LED_GPIO` drove the first LED of a panel and
@@ -416,7 +422,8 @@ A kernel that provides a different one refuses to build and points here.
   replacements, rather than leaving cargo to say "does not contain this
   feature".
 
-- **Applications must declare an ABI version.** `flint_app!(main)` no longer
+- [Migration guide](https://flintos.dev/users/upgrading/#application-entry)
+  **Applications must declare an ABI version.** `flint_app!(main)` no longer
   compiles.
 
   ```rust
@@ -426,7 +433,8 @@ A kernel that provides a different one refuses to build and points here.
   Without a declaration there is nothing to check, and an unversioned
   application is exactly the one that breaks silently on a kernel upgrade.
 
-- **Every package lost its `flint-` prefix.** `flint-hal` → `hal`, `flint-api`
+- [Migration guide](https://flintos.dev/users/upgrading/#package-names)
+  **Every package lost its `flint-` prefix.** `flint-hal` → `hal`, `flint-api`
   → `api`, `flint-kernel` → `kernel`, `flint-arch-xtensa` → `arch-xtensa`,
   `flint-soc-esp32` → `soc-esp32`, `flint-board` → `board`.
 
@@ -443,13 +451,15 @@ A kernel that provides a different one refuses to build and points here.
   use hal::types::Priority;   // was: use flint_hal::types::Priority;
   ```
 
-- **Directories were renamed to match**: `flint-hal/` → `hal/`,
+- [Migration guide](https://flintos.dev/users/upgrading/#workspace-paths)
+  **Directories were renamed to match**: `flint-hal/` → `hal/`,
   `arch/flint-arch-xtensa/` → `arch/xtensa/`, `soc/flint-soc-esp32/` →
   `soc/esp32/`, `drivers/**/esp32_uart/` → `drivers/**/esp32-uart/`, and
   `flint-build/` → `tools/build/`. Only affects you if you referenced a path
   directly.
 
-- **The `phase0-tests` feature is now `self-test`.**
+- [Migration guide](https://flintos.dev/users/upgrading/#test-feature)
+  **The `phase0-tests` feature is now `self-test`.**
 
 ### Added
 
