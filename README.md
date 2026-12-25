@@ -43,31 +43,32 @@ Ordinary tasks and drivers remain trusted. See the [capability audit](doc/rp2040
 
 The single-core **ESP32-S2 (Xtensa LX7)** passed scheduling, priority inheritance,
 interrupt queue, watchdog, panic recovery, stack, metrics and DMA tests.
-See [S2 hardware checks](doc/esp32s2-acceptance.md) for peripheral coverage.
+See [S2 hardware checks](doc/esp32s2-acceptance.md) for setup and limits.
+ESP32-S3 support is pending.
 
 ### Peripherals
 
 ✅ Verified on hardware · 🚧 Partial support · ⛔ No driver · — No dedicated hardware
 
-| Peripheral | ESP32 | RP2040 |
-|---|---|---|
-| UART, GPIO and pin routing | ✅ | ✅ |
-| I²C and SPI | ✅ | ✅ [Polled transfers](doc/rp2040-bus-acceptance.md) |
-| PWM, hardware timers and ADC | ✅ | ✅ |
-| Flash key/value storage | ✅ | ✅ [Reserved 16 KiB](doc/rp2040-flash-acceptance.md) |
-| ADC2 and DAC | ✅ Loopback | — |
-| CAN (TWAI) and I²S | ✅ Loopback | — |
-| RMT pulse generator | ✅ | — |
-| Cryptographic hardware RNG | ✅ | — |
-| On-chip touch pads | 🚧 Raw measurements | — |
-| Wi-Fi | 🚧 [Station mode][#68] | — |
-| Bluetooth LE | 🚧 [Controller groundwork](https://github.com/cooljackal/flintos/issues/66) | — |
-| Ethernet MAC | ⛔ [#70](https://github.com/cooljackal/flintos/issues/70) | — |
-| SD/SDIO controller | ⛔ | — |
-| SD card over SPI | ⛔ [#28](https://github.com/cooljackal/flintos/issues/28) | ⛔ |
-| Programmable I/O | — | ✅ [Polled subset](doc/rp2040-pio-acceptance.md) |
-| USB device | — | ✅ [CDC serial](doc/rp2040-usb-acceptance.md) |
-| USB host | — | ⛔ [#177](https://github.com/cooljackal/flintos/issues/177) |
+| Peripheral | ESP32 | ESP32-S2 (LX7) | RP2040 |
+|---|---| --- |---|
+| UART, GPIO and pin routing | ✅ | ✅ UART1 loopback | ✅ |
+| I²C and SPI | ✅ | 🚧 Simulated I²C peer, SPI2 loopback | ✅ [Polled transfers](doc/rp2040-bus-acceptance.md) |
+| PWM, hardware timers and ADC | ✅ | ✅ ADC1 raw | ✅ |
+| Flash key/value storage | ✅ | ✅ Scratch sector | ✅ [Reserved 16 KiB](doc/rp2040-flash-acceptance.md) |
+| ADC2 and DAC | ✅ Loopback | ⛔ | — |
+| CAN (TWAI) and I²S | ✅ Loopback | ⛔ | — |
+| RMT pulse generator | ✅ | ⛔ | — |
+| Cryptographic hardware RNG | ✅ | 🚧 Activity only | — |
+| On-chip touch pads | 🚧 Raw measurements | ⛔ | — |
+| Wi-Fi | 🚧 [Station mode][#68] | ⛔ | — |
+| Bluetooth LE | 🚧 [Controller groundwork](https://github.com/cooljackal/flintos/issues/66) | — | — |
+| Ethernet MAC | ⛔ [#70](https://github.com/cooljackal/flintos/issues/70) | — | — |
+| SD/SDIO controller | ⛔ | — | — |
+| SD card over SPI | ⛔ [#28](https://github.com/cooljackal/flintos/issues/28) | ⛔ | ⛔ |
+| Programmable I/O | — | — | ✅ [Polled subset](doc/rp2040-pio-acceptance.md) |
+| USB device | — | 🚧 Endpoint tests | ✅ [CDC serial](doc/rp2040-usb-acceptance.md) |
+| USB host | — | ⛔ | ⛔ [#177](https://github.com/cooljackal/flintos/issues/177) |
 
 **Networking.** On ESP32, the Rust WPA2-PSK client and smoltcp have completed
 association, DHCP, DNS and outbound TCP on hardware. See the [radio plan](doc/plan-radio.md).
@@ -80,6 +81,9 @@ Networking on RP2040 remains unverified.
 - **ESP32 loopback.** DevKitC tests cover DAC to ADC2, ADC2 contention with the radio,
   CAN self-receive and one-pad I²S DMA. They do not establish analog accuracy or
   interoperability on a physical CAN bus.
+- **ESP32-S2.** External I²C and SPI devices, native USB enumeration and CDC echo
+  remain unverified. Use a dedicated blank region for settings. The store refuses
+  to write over unrecognized data in the default partition.
 - **Pico ADC and entropy.** The ADC test sampled the internal temperature sensor
   1,024 times. Ring oscillator samples provide a best-effort seed only.
 - **Pico buses.** Tests covered 4,096 SPI loopback bytes, 1,001 wired I²C transactions
@@ -146,7 +150,7 @@ If you try a classic ESP32-WROVER or an unlisted board, please [share the serial
 
 ## Quickstart
 
-For ESP32, install Espressif’s Rust toolchain and flash utility first.
+For ESP32 and ESP32-S2, install Espressif’s Rust toolchain and flash utility first.
 See the [setup guide][quickstart] for prerequisites and sample boot output.
 
 ```bash
@@ -163,6 +167,7 @@ This flashes the three-task demo and opens the serial monitor.
 Run `make apps` to list applications or try one of these examples.
 
 ```bash
+make flash APP=s2-selftest BOARD=board-esp32s2     # Look for S2 PASS on UART0
 make flash APP=hello    BOARD=board-esp32-devkitc   # One task
 make flash APP=imu      BOARD=board-m5-atom-matrix  # Motion sensor
 make flash APP=smp      BOARD=board-m5-atom-matrix  # Second core
