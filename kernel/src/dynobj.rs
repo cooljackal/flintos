@@ -1127,6 +1127,19 @@ pub enum DeleteError {
     NotDeletable,
 }
 
+// Publish the free slot last. A new task with the same numeric ID must
+// neither inherit the victim's resources nor have its own waits removed.
+fn release_slot(sched: &mut crate::scheduler::Scheduler, id: u32) {
+    crate::queue::forget_task(id);
+    crate::mutex::forget_task(sched, id);
+    for slot in &mut sched.transfers {
+        if slot.is_some_and(|t| t.owner == id) {
+            *slot = None;
+        }
+    }
+    sched.tasks[id as usize] = None;
+}
+
 /// Delete a task and return its stack to the heap.
 ///
 /// Deleting the *calling* task never returns — see [`delete_self`].
@@ -1170,16 +1183,12 @@ pub fn delete_task(id: u32) -> Result<(), DeleteError> {
             return Err(DeleteError::NotDeletable);
         }
         let stack = (tcb.stack_base, tcb.priority);
-        sched.tasks[id as usize] = None;
+        release_slot(sched, id);
         // The task may have been the only Ready one at its priority.
         sched.recompute_ready_bit(stack.1);
         Ok(stack.0)
     })?;
 
-    // Outside the scheduler lock: `forget_task` takes its own critical
-    // section, and taking the scheduler's twice is the reentrancy that
-    // panics.
-    crate::queue::forget_task(id);
     unsafe { heap::free(stack as *mut u8, Caps::Internal) };
     Ok(())
 }
@@ -1210,6 +1219,34 @@ mod task_tests {
     }
 
     fn noop() {}
+
+    #[test]
+    fn reaping_clears_waits_and_ownership_before_reuse() {
+        use crate::{mutex, queue, scheduler, testsupport as ts};
+        let _guard = ts::lock();
+        let owner = ts::task(20);
+        let victim = ts::task(3);
+        ts::run(owner);
+        assert!(mutex::lock(11));
+        ts::run(victim);
+        assert!(mutex::lock(12));
+        assert!(mutex::lock(11));
+        assert_eq!(ts::prio_of(owner), 3);
+        ts::run(owner);
+        queue::enrol_test_receiver(victim);
+        scheduler::with(|s| {
+            s.tasks[victim as usize].as_mut().unwrap().state = scheduler::TaskState::Deleting
+        });
+        assert_eq!(reap_deleted(), 1);
+        assert_eq!(ts::prio_of(owner), 20);
+        assert!(!queue::is_waiting_anywhere(victim));
+        let new = ts::task(5);
+        assert_eq!(new, victim);
+        mutex::unlock(11);
+        ts::run(new);
+        assert!(mutex::lock(12));
+        mutex::unlock(12);
+    }
 
     /// On a 64-bit host the heap sits above 4 GiB, and `stack_base` is a `u32`
     /// because the target's address space is. The spawn path refuses rather
@@ -1480,10 +1517,6 @@ pub fn delete_self() -> ! {
         }
     });
 
-    // Outside the scheduler lock: `forget_task` takes its own critical
-    // section, and nesting the two is the reentrancy that panics.
-    crate::queue::forget_task(me);
-
     crate::scheduler::request_switch();
 
     // Never scheduled again. `wait_for_interrupt` rather than a spin so the
@@ -1527,15 +1560,14 @@ pub fn reap_deleted() -> usize {
                 } else {
                     None
                 };
-                sched.tasks[i] = None;
-                return Some((i as u32, stack));
+                release_slot(sched, i as u32);
+                return Some(stack);
             }
             None
         });
-        let Some((id, stack)) = victim else {
+        let Some(stack) = victim else {
             return reaped;
         };
-        crate::queue::forget_task(id);
         if let Some(base) = stack {
             unsafe { heap::free(base as *mut u8, Caps::Internal) };
         }

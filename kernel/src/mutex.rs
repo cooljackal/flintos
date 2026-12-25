@@ -197,15 +197,7 @@ pub fn unlock(addr: usize) {
         }
         let prev_owner = t[idx].owner;
 
-        if t[idx].waiter_count > 0 {
-            // Pop the highest-priority waiter (FIFO among equal priorities).
-            let next = pop_best_waiter(sched, t, idx);
-            t[idx].owner = next;
-            sched.unblock(next);
-        } else {
-            t[idx].owner = NO_TASK;
-            t[idx].addr = 0; // free the slot
-        }
+        handoff(sched, t, idx);
 
         // Drop boosts this owner received from the mutex(es) it no longer needs.
         recompute_owner_priority(sched, t, prev_owner);
@@ -215,6 +207,52 @@ pub fn unlock(addr: usize) {
         // A newly-unblocked higher-priority waiter may need to run now.
         scheduler::request_switch();
     }
+}
+
+fn handoff(sched: &mut scheduler::Scheduler, t: &mut Table, idx: usize) {
+    if t[idx].waiter_count > 0 {
+        // Pop the highest-priority waiter (FIFO among equal priorities).
+        let next = pop_best_waiter(sched, t, idx);
+        t[idx].owner = next;
+        sched.unblock(next);
+    } else {
+        t[idx].owner = NO_TASK;
+        t[idx].addr = 0; // free the slot
+    }
+}
+
+/// Called under the scheduler lock once the victim can no longer run.
+pub(crate) fn forget_task(sched: &mut scheduler::Scheduler, id: u32) {
+    MUTEXES.with(|t| {
+        for idx in 0..t.len() {
+            let entry = &mut t[idx];
+            let count = entry.waiter_count as usize;
+            if let Some(pos) = entry.waiters[..count].iter().position(|&w| w == id) {
+                entry.waiters.copy_within(pos + 1..count, pos);
+                entry.waiter_count -= 1;
+                // Withdraw the donation up the same chain as boost_chain.
+                let mut owner = entry.owner;
+                for _ in 0..MAX_MUTEXES {
+                    recompute_owner_priority(sched, t, owner);
+                    let Some(addr) = sched.tasks[owner as usize]
+                        .as_ref()
+                        .and_then(|task| task.blocked_on_mutex)
+                    else {
+                        break;
+                    };
+                    let Some(next) = t.iter().find(|e| e.addr == addr) else {
+                        break;
+                    };
+                    owner = next.owner;
+                }
+            }
+        }
+        for idx in 0..t.len() {
+            if t[idx].owner == id {
+                handoff(sched, t, idx);
+            }
+        }
+    });
 }
 
 /// Boost `owner` to `target`, and follow the chain if `owner` is itself blocked

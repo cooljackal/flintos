@@ -594,12 +594,21 @@ pub fn wake_one_sender(q_addr: usize) {
 /// entered. The bug that produces is a task returning from `recv` with nothing
 /// received, arbitrarily far from the delete that caused it.
 pub fn forget_task(id: u32) {
+    clear_wait(id);
     with_waiters(|table| {
         for i in 0..table.count as usize {
             let (_, list) = &mut table.entries[i];
             remove(&mut list.send_waiters, &mut list.send_count, id);
             remove(&mut list.recv_waiters, &mut list.recv_count, id);
         }
+    });
+}
+
+#[cfg(test)]
+pub(crate) fn enrol_test_receiver(id: u32) {
+    with_waiters(|w| {
+        let list = w.find_or_create(1234).unwrap();
+        assert!(push(&mut list.recv_waiters, &mut list.recv_count, id));
     });
 }
 

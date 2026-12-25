@@ -33,9 +33,13 @@ fn main() {
         .unwrap();
 }
 
+// Raw mutex key only. No protected Rust value is left half-updated.
+static EXIT_KEY: u8 = 0;
 fn waiter() {
     *lock(&LOCK) += 1;
+    assert!(kernel::mutex::lock(core::ptr::addr_of!(EXIT_KEY) as usize));
     DONE.store(1, Ordering::Release);
+    kernel::dynobj::delete_self();
 }
 
 // Descend past the physical register file while the timer preempts this task.
@@ -55,7 +59,7 @@ fn run() {
     assert_eq!(a.with(|x| *x), 3);
     log_info!("PASS nested distinct cells and reacquire");
     let guard = lock(&LOCK);
-    Task::new("waiter", waiter)
+    let victim = Task::new("waiter", waiter)
         .priority(Priority::Critical(1))
         .stack(4096)
         .spawn()
@@ -73,6 +77,14 @@ fn run() {
         Priority::Normal(9).numeric()
     );
     log_info!("PASS priority inheritance and restoration");
+    kernel::dynobj::reap_deleted();
+    assert!(kernel::scheduler::with(
+        |s| s.tasks[victim.0 as usize].is_none()
+    ));
+    let key = core::ptr::addr_of!(EXIT_KEY) as usize;
+    assert!(kernel::mutex::lock(key));
+    kernel::mutex::unlock(key);
+    log_info!("PASS self-delete released mutex and task slot");
 
     let start = timer::now_ms();
     while timer::now_ms() - start < 100 {
