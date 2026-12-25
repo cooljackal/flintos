@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+[workspace]
+
+[package]
+name = "s2-probe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[profile.release]
+panic = "abort"
