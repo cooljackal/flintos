@@ -27,6 +27,7 @@ soc-esp32s2 = { path = "../../../soc/esp32s2" }
 build = { path = "../../../tools/build" }
 
 [features]
+adc-test = []
 serial-test = []
 panic-test = []
 flash-test = []

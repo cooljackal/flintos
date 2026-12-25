@@ -31,7 +31,8 @@ A kernel that provides a different one refuses to build and points here.
   drives UART0 TX as GPIO, PWM and SPI2 MOSI with pad loopback, so the
   serial capture includes binary data. The I2C0 missing-device probe uses
   open-drain BOOT (SCL) and TX (SDA). Leave BOOT released and both
-  pins free of other loads.
+  pins free of other loads. With GPIO1 free, `EXTRA_FEATURES=adc-test`
+  checks ADC1 raw samples against internal ground and both weak pulls.
   The optional `flash-test` writes a marker in a blank final NVS sector.
 
 - **Core2 feedback** (#153, #155). Use `board::active::set_green_led` and

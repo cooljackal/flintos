@@ -228,6 +228,26 @@ fn run() {
         assert_eq!(response, pattern);
         log_info!("PASS pad output, PWM edges and SPI2 loopback");
     }
+    #[cfg(feature = "adc-test")]
+    {
+        use esp32s2_io::adc::{sample, Bias};
+        let samples = [
+            Bias::Ground,
+            Bias::WeakDown,
+            Bias::WeakUp,
+            Bias::WeakDown,
+            Bias::Ground,
+        ]
+        .map(|b| unsafe { sample(1, b).unwrap() });
+        log_info!("ADC1 samples {:?}", samples);
+        assert!(
+            samples[0] < 1000
+                && samples[1] < 1000
+                && samples[2] > 7000
+                && samples[3] < 1000
+                && samples[4] < 1000
+        );
+    }
     log_info!("S2 PASS");
 }
 
