@@ -81,7 +81,9 @@ See [S2 hardware checks](doc/esp32s2-acceptance.md) for setup and limits.
 | USB host | — | ⛔ | ⛔ [#177](https://github.com/cooljackal/flintos/issues/177) |
 
 **Networking.** On ESP32, the Rust WPA2-PSK client and smoltcp have completed
-association, DHCP, DNS and outbound TCP on hardware. See the [radio plan](doc/plan-radio.md).
+association, DHCP, DNS and outbound TCP on hardware. The `wificonnect` probe
+keeps DHCP running after HTTP and refreshes the gateway every 30 seconds.
+WPA2 group-key rotation has a simulated access point test. See the [radio plan](doc/plan-radio.md).
 The Wio RP2040 Mini has a separate [ESP8285 Wi-Fi chip](https://github.com/cooljackal/flintos/issues/176).
 Networking on RP2040 remains unverified.
 

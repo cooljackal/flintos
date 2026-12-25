@@ -471,6 +471,14 @@ impl core::fmt::Write for BufWriter<'_> {
 /// after the station reports `Connected`.
 #[cfg(target_os = "none")]
 pub fn dns_tcp_probe(host: &str, port: u16, timeout_ms: u64) -> Result<Probe, &'static str> {
+    dns_tcp_service(host, port, timeout_ms, |_| false)
+}
+
+/// Keep the interface and DHCP client alive while `keep` returns true.
+/// Called immediately after the probe and at each gateway refresh.
+#[cfg(target_os = "none")]
+pub fn dns_tcp_service(host: &str, port:u16, timeout_ms:u64, mut keep:impl FnMut(&Probe)->bool)
+    -> Result<Probe, &'static str> {
     use core::fmt::Write as _;
     use smoltcp::iface::{Config, Interface, SocketSet, SocketStorage};
     use smoltcp::socket::{dhcpv4, dns, tcp};
@@ -632,12 +640,12 @@ pub fn dns_tcp_probe(host: &str, port: u16, timeout_ms: u64) -> Result<Probe, &'
                 if tcp_sock.can_recv() {
                     probe.resp_len = tcp_sock.recv_slice(&mut probe.resp).unwrap_or(0);
                     tcp_sock.close();
-                    return Ok(probe);
+                    break;
                 }
                 // The peer closed without sending, but the connection did
                 // establish — that alone is bytes moving both ways.
                 if !tcp_sock.is_active() {
-                    return Ok(probe);
+                    break;
                 }
             }
         }
@@ -647,7 +655,7 @@ pub fn dns_tcp_probe(host: &str, port: u16, timeout_ms: u64) -> Result<Probe, &'
             // A connection that established still proves the phase, even if the
             // peer was slow to answer.
             if probe.connected {
-                return Ok(probe);
+                break;
             }
             return Err(match phase {
                 Phase::Dhcp => "timed out before a DHCP lease",
@@ -658,11 +666,72 @@ pub fn dns_tcp_probe(host: &str, port: u16, timeout_ms: u64) -> Result<Probe, &'
         }
         api::task::sleep_ms(20);
     }
+    while keep(&probe) {
+        if let Some(router) = probe.lease.router {
+            tx_raw(&gateway_request(mac, probe.lease.ip, router));
+        }
+        let last = api::timer::now_ms();
+        while api::timer::now_ms().saturating_sub(last) < 30_000 {
+            iface.poll(now(), &mut device, &mut sockets);
+            match sockets.get_mut::<dhcpv4::Socket>(dhcp_h).poll() {
+                Some(dhcpv4::Event::Configured(cfg)) => {
+                    iface.update_ip_addrs(|a| {
+                        a.clear();
+                        let _ = a.push(IpCidr::Ipv4(cfg.address));
+                    });
+                    iface.routes_mut().remove_default_ipv4_route();
+                    if let Some(router) = cfg.router {
+                        let _ = iface.routes_mut().add_default_ipv4_route(router);
+                    }
+                    probe.lease = Lease {
+                        ip: cfg.address.address().octets(),
+                        prefix_len: cfg.address.prefix_len(),
+                        router: cfg.router.map(|r| r.octets()),
+                        dns: cfg.dns_servers.first().map(|d| d.octets()),
+                    };
+                }
+                Some(dhcpv4::Event::Deconfigured) => return Err("lease lost"),
+                None => {}
+            }
+            api::task::sleep_ms(20);
+        }
+    }
+    Ok(probe)
+}
+
+/// Refresh the gateway mapping on the local network without depending on
+/// remote web servers for periodic traffic.
+#[cfg(any(test, target_os = "none"))]
+fn gateway_request(mac:[u8;6], ip:[u8;4], router:[u8;4])->[u8;42] {
+    let mut frame = [0;42];
+    frame[..6].fill(0xff);
+    frame[6..12].copy_from_slice(&mac);
+    frame[12..22].copy_from_slice(&[8,6,0,1,8,0,6,4,0,1]);
+    frame[22..28].copy_from_slice(&mac);
+    frame[28..32].copy_from_slice(&ip);
+    frame[38..42].copy_from_slice(&router);
+    frame
+
 }
 
 #[cfg(all(test, not(target_os = "none")))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refresh_requests_the_leased_gateway() {
+        use smoltcp::wire::{ArpPacket, ArpRepr, ArpOperation, EthernetFrame, EthernetAddress, Ipv4Address};
+        let bytes = gateway_request([2;6], [192,0,2,4], [192,0,2,1]);
+        let ethernet = EthernetFrame::new_checked(&bytes[..]).unwrap();
+        assert_eq!(ethernet.dst_addr(), EthernetAddress::BROADCAST);
+        let arp = ArpPacket::new_checked(ethernet.payload()).unwrap();
+        assert_eq!(ArpRepr::parse(&arp).unwrap(), ArpRepr::EthernetIpv4 {
+            operation: ArpOperation::Request, source_hardware_addr: EthernetAddress([2;6]),
+            source_protocol_addr: Ipv4Address::new(192,0,2,4),
+            target_hardware_addr: EthernetAddress([0;6]),
+            target_protocol_addr: Ipv4Address::new(192,0,2,1),
+        });
+    }
 
     #[test]
     fn a_pushed_frame_comes_back_out_unchanged() {

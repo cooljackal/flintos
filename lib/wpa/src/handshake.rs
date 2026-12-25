@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The 4-way handshake state machine.
+//! WPA2 four-way handshake and subsequent group-key exchanges.
 //!
 //! This is the station's half of WPA2-PSK, radio-blind: it is fed each
 //! received EAPOL-Key frame and returns what the station should do — send a
@@ -15,7 +15,9 @@
 //!    PTK, and replies with message 2 (SNonce + its RSN IE, MIC'd).
 //! 2. AP → message 3: MIC'd, carrying the group key wrapped under the KEK. The
 //!    station verifies the MIC, unwraps the GTK, and replies with message 4.
-//!    Both keys are now installed.
+//!    The adapter installs both keys after transmission.
+//! 3. Later RSN group messages authenticate under the established PTK.
+//!    A valid update yields a group-only reply and new receive key.
 //!
 //! The PTK for CCMP is 48 bytes: the key-confirmation key (KCK, MIC), the
 //! key-encryption key (KEK, unwraps the GTK), and the temporal key (TK, the
@@ -57,6 +59,8 @@ pub enum Action<'a> {
     None,
     /// Send this EAPOL frame back to the AP.
     Send(&'a [u8]),
+    /// Authenticated RSN group update. Install only the group key after TX.
+    Group { reply: &'a [u8], gtk: Gtk, rsc: [u8; 6] },
     /// Send this reply, then install these keys — the handshake completed. The
     /// PTK's temporal key is the unicast cipher key; the GTK is the broadcast
     /// key.
@@ -144,8 +148,32 @@ impl Supplicant {
         match key.message() {
             Message::One => self.on_message_one(&key, rng),
             Message::Three => self.on_message_three(&key),
+            Message::Other if key.group_request() => self.group(&key),
             Message::Other => Action::None,
         }
+    }
+
+    // RSN group handshake, matching ESP-IDF wpa_supplicant_process_1_of_2_rsn.
+    // Never disturb an established pairwise session on an invalid update.
+    fn group(&mut self, key: &EapolKey) -> Action<'_> {
+        let counter = key.replay_counter();
+        if self.state != State::Complete || counter <= self.replay || !key.verify_mic(self.kck()) {
+            return Action::None;
+        }
+        let mut plain = [0; 256];
+        let Ok(n) = crypto::aes_unwrap(self.kek(), key.key_data(), &mut plain) else {
+            return Action::None;
+        };
+        let Some(gtk) = keydata::find_gtk(&plain[..n]).filter(|g| g.len == 16) else {
+            return Action::None;
+        };
+        let kck = *array16(self.kck());
+        let version = eapol::flag_version_sha1();
+        let Some(n) = eapol::build_reply(
+            version, &kck, eapol::group_reply_info(), &counter, &[0; NONCE_LEN], &[], &mut self.out,
+        ) else { return Action::None; };
+        self.replay = counter;
+        Action::Group { reply: &self.out[..n], gtk, rsc: key.group_rsc() }
     }
 
     fn on_message_one(&mut self, key: &EapolKey, rng: &mut impl Rng) -> Action<'_> {
@@ -403,6 +431,31 @@ mod tests {
             }
             _ => panic!("handshake did not complete"),
         }
+
+        // A later group exchange has no pairwise/install flag. Reject a
+        // corrupt update without consuming its counter or losing association.
+        kde[6] = 2;
+        kde[8..].fill(0x42);
+        crypto::aes_wrap(kek, &kde, &mut m3[99..total]).unwrap();
+        m3[5..7].copy_from_slice(&0x1382u16.to_be_bytes());
+        m3[16] = 3;
+        m3[65] = 9;
+        let mut rng = FixedRng(0);
+        assert!(matches!(sup.on_eapol(&m3[..total], &mut rng), Action::None));
+        let mic = eapol::compute_mic(2, kck, &m3[..total]).unwrap();
+        m3[81..97].copy_from_slice(&mic);
+        let Action::Group {reply, gtk, rsc} = sup.on_eapol(&m3[..total], &mut rng) else {
+            panic!("authenticated group update ignored");
+        };
+        assert_eq!(&gtk.key[..16], &[0x42;16]);
+        assert_eq!(gtk.key_id, 2);
+        assert_eq!(rsc, [9,0,0,0,0,0]);
+        let ack = EapolKey::parse(reply).unwrap();
+        assert_eq!(ack.key_info(), 0x0302);
+        assert_eq!(ack.replay_counter(), 3u64.to_be_bytes());
+        assert!(ack.verify_mic(kck));
+        assert!(matches!(sup.on_eapol(&m3[..total], &mut rng), Action::None));
+        assert_eq!(sup.state(), State::Complete);
     }
 
     #[test]

@@ -154,7 +154,20 @@ impl<'a> EapolKey<'a> {
         }
     }
 
-    /// Whether the key data is AES-key-wrapped (message 3).
+    /// Only the supported WPA2-PSK/CCMP group request format.
+    pub(crate) fn group_request(&self) -> bool {
+        let required = flag::VERSION_SHA1 | flag::ACK | flag::MIC | flag::SECURE | flag::ENCR_KEY_DATA;
+        self.buf[OFF_DESC_TYPE] == KEY_DESC_RSN
+            && self.key_info() == required
+            && self.be16(2) as usize == KEY_BODY_LEN + self.key_data_len()
+            && self.buf.len() == MIN_FRAME_LEN + self.key_data_len()
+    }
+
+    pub(crate) fn group_rsc(&self) -> [u8; 6] {
+        self.buf[65..71].try_into().unwrap()
+    }
+
+    /// Whether the key data is AES-key-wrapped.
     pub fn key_data_encrypted(&self) -> bool {
         self.key_info() & flag::ENCR_KEY_DATA != 0
     }
@@ -264,6 +277,10 @@ pub fn build_reply(
 /// WPA2-CCMP uses, and the only one the handshake here handles.
 pub fn flag_version_sha1() -> u16 {
     flag::VERSION_SHA1
+}
+
+pub(crate) fn group_reply_info() -> u16 {
+    flag::VERSION_SHA1 | flag::MIC | flag::SECURE
 }
 
 /// The `key_info` for message 2: version, pairwise, MIC.

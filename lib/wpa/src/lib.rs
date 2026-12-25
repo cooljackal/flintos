@@ -6,7 +6,7 @@
 //! four-message exchange that proves both know the pre-shared key and
 //! establishes the session keys, without ever sending the key. This crate is
 //! the station's half of that exchange, in first-party `no_std` Rust over
-//! [`crypto`](../crypto).
+//! [`crypto`](../crypto). It also authenticates subsequent RSN group-key updates.
 //!
 //! # Pure protocol, no radio
 //!

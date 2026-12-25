@@ -121,24 +121,19 @@ fn run() {
         || CONNECTED.load(core::sync::atomic::Ordering::SeqCst),
         20_000,
     ) {
-        match radio_esp32::net::dns_tcp_probe("example.com", 80, 20_000) {
-            Ok(p) => {
-                api::log_info!(
-                    "[net] lease {}.{}.{}.{}/{}  gw {:?}  dns {:?}",
-                    p.lease.ip[0], p.lease.ip[1], p.lease.ip[2], p.lease.ip[3],
-                    p.lease.prefix_len, p.lease.router, p.lease.dns
-                );
-                api::log_info!(
-                    "[net] example.com -> {}.{}.{}.{}  connected={}",
-                    p.resolved[0], p.resolved[1], p.resolved[2], p.resolved[3], p.connected
-                );
+        let mut first = true;
+        let result = radio_esp32::net::dns_tcp_service("example.com", 80, 20_000, |p| {
+            if first {
+                first = false;
                 if let Ok(line) = core::str::from_utf8(&p.resp[..p.resp_len]) {
-                    api::log_info!("[net] peer said: {:?}", line.trim_end());
-                } else {
-                    api::log_info!("[net] peer sent {} bytes", p.resp_len);
+                    api::log_info!("[net] peer said: {:?}", line.lines().next());
                 }
             }
-            Err(e) => api::log_error!("[net] probe failed: {}", e),
+            api::log_info!("[net] state {:?}, refreshing gateway", station.status().state);
+            CONNECTED.load(core::sync::atomic::Ordering::SeqCst)
+        });
+        if let Err(e) = result {
+            api::log_error!("[net] probe failed: {}", e);
         }
     } else {
         api::log_warn!("no handshake within 20 s; not starting the network");
@@ -194,6 +189,7 @@ fn on_event(event: hal::wifi::StationEvent) {
             CONNECTED.store(true, core::sync::atomic::Ordering::SeqCst);
         }
         StationEvent::Disconnected { reason } => {
+            CONNECTED.store(false, core::sync::atomic::Ordering::SeqCst);
             api::log_warn!("[wifi] DISCONNECTED: {:?}", reason)
         }
     }

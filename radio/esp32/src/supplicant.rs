@@ -93,9 +93,10 @@ struct SupState {
     bssid: [u8; 6],
     /// This station's address.
     own_mac: [u8; 6],
-    /// Keys derived on message 3, waiting for message 4 to leave before they
-    /// are installed. `None` until then.
+    /// Keys to install after the acknowledgement leaves.
     pending: Option<PendingKeys>,
+    // Never reset a slot's receive counter on an authenticated retry.
+    installed: [Option<[u8; 32]>; 4],
     /// The pre-shared key, derived from the passphrase and SSID by the
     /// application in [`stage_credentials`] — on its own generous stack, once,
     /// rather than in `sta_connect` on the blob's tight Wi-Fi task (which the
@@ -105,10 +106,11 @@ struct SupState {
     pmk_ready: bool,
 }
 
-/// The two keys to install once message 4 is out.
+/// Initial keys or a group-only update, pending the EAPOL transmit callback.
 #[derive(Clone, Copy)]
 struct PendingKeys {
-    tk: [u8; 16],
+    tk: Option<[u8; 16]>,
+    rsc: [u8; 6],
     gtk: [u8; 32],
     gtk_len: usize,
     gtk_id: u8,
@@ -119,6 +121,7 @@ static STATE: Spinlock<SupState> = Spinlock::new(SupState {
     bssid: [0; 6],
     own_mac: [0; 6],
     pending: None,
+    installed: [None; 4],
     pmk: [0; 32],
     pmk_ready: false,
 });
@@ -167,6 +170,7 @@ unsafe extern "C" fn sta_deinit() -> bool {
     STATE.with(|st| {
         st.sup = None;
         st.pending = None;
+        st.installed = [None; 4];
     });
     true
 }
@@ -191,6 +195,7 @@ unsafe extern "C" fn sta_connect(bssid: *mut u8) -> i32 {
         st.bssid = aa;
         st.own_mac = own;
         st.pending = None;
+        st.installed = [None; 4];
         st.sup = Some(Supplicant::new(st.pmk, aa, own));
         true
     });
@@ -229,6 +234,7 @@ unsafe extern "C" fn sta_disconnected(_reason: u8) {
     STATE.with(|st| {
         st.sup = None;
         st.pending = None;
+        st.installed = [None; 4];
     });
 }
 
@@ -249,6 +255,9 @@ unsafe extern "C" fn sta_rx_eapol(_src: *mut u8, buf: *mut u8, len: u32) -> i32 
     let mut dest = [0u8; 6];
 
     STATE.with(|st| {
+        if st.pending.is_some() {
+            return;
+        }
         let Some(sup) = st.sup.as_mut() else {
             return;
         };
@@ -259,11 +268,24 @@ unsafe extern "C" fn sta_rx_eapol(_src: *mut u8, buf: *mut u8, len: u32) -> i32 
             Action::Send(reply) => {
                 tx_len = frame_into(&mut tx, &dest, &st.own_mac, reply);
             }
+            Action::Group { reply, gtk, rsc } => {
+                tx_len = frame_into(&mut tx, &dest, &st.own_mac, reply);
+                if st.installed[gtk.key_id as usize] != Some(gtk.key) {
+                    st.pending = Some(PendingKeys {
+                        tk: None,
+                        rsc,
+                        gtk: gtk.key,
+                        gtk_len: gtk.len,
+                        gtk_id: gtk.key_id,
+                    });
+                }
+            }
             Action::Complete { reply, tk, gtk } => {
                 tx_len = frame_into(&mut tx, &dest, &st.own_mac, reply);
                 // Hold the keys until message 4 has actually been sent.
                 st.pending = Some(PendingKeys {
-                    tk,
+                    tk: Some(tk),
+                    rsc: [0; 6],
                     gtk: gtk.key,
                     gtk_len: gtk.len,
                     gtk_id: gtk.key_id,
@@ -273,7 +295,11 @@ unsafe extern "C" fn sta_rx_eapol(_src: *mut u8, buf: *mut u8, len: u32) -> i32 
     });
 
     if tx_len > 0 {
-        unsafe { esp_wifi_internal_tx(IF_STA, tx.as_ptr() as *const c_void, tx_len as u16) };
+        let rc = unsafe { esp_wifi_internal_tx(IF_STA, tx.as_ptr() as *const c_void, tx_len as u16) };
+        if rc != 0 {
+            STATE.with(|st| st.pending = None);
+            return -1;
+        }
     }
     1
 }
@@ -290,58 +316,44 @@ unsafe extern "C" fn sta_in_4way_handshake() -> bool {
 // ── EAPOL transmit-done: install keys after message 4 ────────────────────────
 
 /// The blob's EAPOL transmit-done callback. It fires after every EAPOL frame
-/// this station sends; only after message 4 is there anything to do, and that
-/// is exactly when `pending` is set.
+/// this station sends. Only message 4 and group acknowledgements stage keys.
 unsafe extern "C" fn eapol_tx_done(_arg: *mut c_void) {
-    let keys = STATE.with(|st| st.pending.take());
-    let Some(keys) = keys else {
-        return; // message 2's completion — nothing pending
+    let Some((keys, bssid)) = STATE.with(|st| st.pending.take().map(|k| (k, st.bssid))) else {
+        return;
     };
-    let (bssid, _own) = STATE.with(|st| (st.bssid, st.own_mac));
-
-    // The receive sequence counter. A freshly installed key starts at zero, so
-    // the same zeroed buffer serves both installs. It must be a valid pointer of
-    // WPA_KEY_RSC_LEN (8) bytes: the blob copies that fixed length out of `seq`
-    // regardless of the `seq_len` we pass, so a null pointer (as the pairwise
-    // install used to pass) faults the blob's memcpy on a read from address 0.
-    let seq = [0u8; 8];
-
-    // Pairwise key (PTK's TK): AES-CCMP, keyed to the AP, index 0, TX.
-    unsafe {
-        esp_wifi_set_sta_key_internal(
-            ALG_CCMP,
-            bssid.as_ptr(),
-            0,
-            1,
-            seq.as_ptr(),
-            seq.len(),
-            keys.tk.as_ptr(),
-            keys.tk.len(),
-            KEY_FLAG_PAIRWISE | KEY_FLAG_TX,
-        );
+    // As in ESP-IDF wpa_supplicant_send_2_of_2_txcallback, a rekey
+    // updates only the group slot after its acknowledgement leaves.
+    if let Some(tk) = keys.tk {
+        let seq = [0u8; 8];
+        let rc = unsafe {
+            esp_wifi_set_sta_key_internal(
+                ALG_CCMP, bssid.as_ptr(), 0, 1, seq.as_ptr(), seq.len(),
+                tk.as_ptr(), tk.len(), KEY_FLAG_PAIRWISE | KEY_FLAG_TX,
+            )
+        };
+        if rc != 0 {
+            api::log_error!("pairwise key install failed {}", rc);
+            return;
+        }
     }
-    // Group key (GTK): AES-CCMP, its own index, RX. The address is the AP's,
-    // not null and not broadcast — esp-idf's wpa_supplicant_install_gtk passes
-    // sm->bssid here (with the broadcast address commented out beside it), and
-    // the blob copies six bytes from it unconditionally, so a null pointer
-    // faults the copy exactly as the pairwise install's null RSC did. The AP's
-    // RSC would refine replay detection and is a later refinement.
-    unsafe {
+    let mut seq = [0u8; 8];
+    seq[..6].copy_from_slice(&keys.rsc);
+    let rc = unsafe {
         esp_wifi_set_sta_key_internal(
-            ALG_CCMP,
-            bssid.as_ptr(),
-            keys.gtk_id as i32,
-            0,
-            seq.as_ptr(),
-            seq.len(),
-            keys.gtk.as_ptr(),
-            keys.gtk_len,
-            KEY_FLAG_GROUP | KEY_FLAG_RX,
-        );
+            ALG_CCMP, bssid.as_ptr(), keys.gtk_id as i32, 0, seq.as_ptr(), seq.len(),
+            keys.gtk.as_ptr(), keys.gtk_len, KEY_FLAG_GROUP | KEY_FLAG_RX,
+        )
+    };
+    if rc != 0 {
+        api::log_error!("group key install failed {}", rc);
+        return;
     }
-
-    // Both keys in: tell the blob the connection is authorised.
-    unsafe { esp_wifi_auth_done_internal() };
+    STATE.with(|st| st.installed[keys.gtk_id as usize] = Some(keys.gtk));
+    if keys.tk.is_some() {
+        unsafe { esp_wifi_auth_done_internal() };
+    } else {
+        api::log_info!("[wifi] group key rotation complete");
+    }
 }
 
 /// Build an EAPOL L2 frame into `out`: a 14-byte ethernet header (dest, src,
