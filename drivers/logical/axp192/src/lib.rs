@@ -69,6 +69,11 @@ const REG_BAT_VOLTAGE_LO: u8 = 0x79;
 /// ADC enable 1: bit 7 battery voltage, bit 6 battery current.
 const REG_ADC_ENABLE_1: u8 = 0x82;
 
+const REG_GPIO1_FUNCTION: u8 = 0x92;
+const REG_PWM1_DIVIDER: u8 = 0x98;
+const REG_PWM1_PERIOD: u8 = 0x99;
+const REG_PWM1_DUTY: u8 = 0x9a;
+
 /// GPIO3/4 function control, and GPIO3/4 output status. This pin pair starts at
 /// index 3, so a GPIO's status bit is `1 << (index - 3)`.
 const REG_GPIO34_FUNCTION: u8 = 0x95;
@@ -179,7 +184,7 @@ pub enum AxpError {
     /// silently clamp: an out-of-range write is a caller bug, and clamping it
     /// would hide the bug behind a wrong-but-plausible voltage.
     VoltageOutOfRange { rail: Rail, millivolts: u16 },
-    /// A GPIO index this driver cannot address. Only GPIO3 and GPIO4 (the
+    /// A GPIO index unsupported by the open-drain helpers. Only GPIO3 and GPIO4 (the
     /// REG95/REG96 pin pair) are wired today.
     UnsupportedGpio(u8),
 }
@@ -279,6 +284,21 @@ impl<'a> Axp192<'a> {
         Ok(())
     }
 
+    /// Route PWM1 to GPIO1 with a full eight-bit period. Set the duty
+    /// before switching output modes to avoid a pulse on the first call.
+    pub fn set_gpio1_pwm(&self, duty: u8) -> AxpResult<()> {
+        self.bus.write_reg(REG_PWM1_DIVIDER, 0)?;
+        self.bus.write_reg(REG_PWM1_PERIOD, 255)?;
+        self.bus.write_reg(REG_PWM1_DUTY, duty)?;
+        self.bus.write_reg(REG_GPIO1_FUNCTION, 0x02)?;
+        Ok(())
+    }
+
+    /// Read the programmed PWM1 duty, independent of the external load.
+    pub fn gpio1_pwm(&self) -> AxpResult<u8> {
+        Ok(self.bus.read_reg(REG_PWM1_DUTY)?)
+    }
+
     /// Configure `gpio` as an open-drain output. The board decides what hangs
     /// off it (the M5Core2 drives its LCD reset from GPIO4); the driver only
     /// knows the AXP192 register.
@@ -362,6 +382,8 @@ mod tests {
         // LDO2 peripheral 3300 mV: (3300-1800)/100 = 15, the top of its range.
         let c = Rail::Ldo2.cfg();
         assert_eq!(steps_for(3300, c.min_mv, c.step_mv), 15);
+        let c = Rail::Ldo3.cfg();
+        assert_eq!(steps_for(2000, c.min_mv, c.step_mv), 2);
     }
 
     #[test]

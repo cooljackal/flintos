@@ -14,11 +14,7 @@
 // bus, but this tree never initialises PSRAM on any board, so 16/17 are left
 // unwired rather than reserved. Nothing here touches them.
 //
-// FLASH: the 16 MB part reports JEDEC vendor 0x20 (XMC/Micron), which
-// `spi1::unlock` does not recognise, so it refuses to clear the block-protect
-// bit rather than risk a wrong QE write — verified on hardware, no brick
-// (#134, closed). Flash writes are therefore unavailable here until vendor 0x20
-// is supported (#137); this manifest declares no flash-touching device.
+// Flash protection and quad-enable bits are decoded from SFDP by esp32-flash.
 
 use hal::bus::*;
 use soc_esp32::{addr, I2cCtrl, I2cPort, SpiCtrl, SpiPort};
@@ -142,6 +138,20 @@ pub const PMIC_RAILS: &[crate::RailSetup] = &[
     crate::RailSetup { rail: axp192::Rail::Ldo2, millivolts: 3300 },
     crate::RailSetup { rail: axp192::Rail::Dcdc3, millivolts: 2800 },
 ];
+
+/// SYS_LED sinks current through AXP192 GPIO1 (Core2 v1.0 schematic).
+pub fn set_green_led(pmic: &axp192::Axp192<'_>, on: bool) -> axp192::AxpResult<()> {
+    // M5Unified Power_Class.inl sets the active-low LED duty to 255 - brightness.
+    pmic.set_gpio1_pwm(if on { 0 } else { 255 })
+}
+
+/// VIB_MOTOR is app-controlled. Use M5Stack's AXP192.cpp preset of 2 V.
+pub fn set_vibration(pmic: &axp192::Axp192<'_>, on: bool) -> axp192::AxpResult<()> {
+    if on {
+        pmic.set_rail_millivolts(axp192::Rail::Ldo3, 2000)?;
+    }
+    pmic.set_rail_enabled(axp192::Rail::Ldo3, on)
+}
 
 /// The onboard IMU's I2C address and pins, exposed like the Atom Matrix's for
 /// the `imu` app that logs them. M5 shipped the Core2 with an MPU6886; the app

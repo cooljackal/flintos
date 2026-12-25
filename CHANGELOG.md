@@ -21,6 +21,10 @@ A kernel that provides a different one refuses to build and points here.
 
 ### Added
 
+- **Core2 feedback** (#153, #155). Use `board::active::set_green_led` and
+  `set_vibration` with the shared AXP192. The `feedback` example pulses both
+  three times. The motor stays under application control.
+
 - **Opt-in RP2040 compute-task isolation** (#139). `kernel/task-isolation`
   enables explicitly created private-stack/private-data tasks with a shared RX
   code page, stack guard and pointer-free `api::isolated` supervisor calls.

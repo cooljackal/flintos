@@ -383,6 +383,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "feedback"
+version = "0.1.0"
+dependencies = [
+ "api",
+ "board",
+ "build",
+ "kernel",
+]
+
+[[package]]
 name = "flashprobe"
 version = "0.1.0"
 dependencies = [
