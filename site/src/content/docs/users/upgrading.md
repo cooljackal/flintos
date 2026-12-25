@@ -79,18 +79,29 @@ contract, or a board manifest's shape.
 Step 3 is deliberately manual. Bumping it automatically would let an
 application claim compatibility nobody checked.
 
-## Pinning instead
+## Pinning a separate application
 
-If you'd rather upgrade on your own schedule, keep your application in its own
-repository and depend on FlintOS by git rev:
+From a clean FlintOS checkout at a published commit, use Python 3.9 or newer
+to create a standalone hello application. For example, on the ESP32-S2 run
 
-```toml
-kernel = { git = "https://github.com/cooljackal/flintos", rev = "990ff28", package = "kernel" }
+```bash
+python3 tools/new-external-app.py ../my-app
+cd ../my-app
+cargo +esp build --target xtensa-esp32s2-none-elf --features kernel/board-esp32s2,kernel/debug-level-1
+espflash flash --chip esp32s2 --flash-mode dio --monitor target/xtensa-esp32s2-none-elf/debug/flint-app
 ```
 
-Upgrading becomes changing the rev — explicit and reviewable. This isn't fully
-supported yet; see
-[#45](https://github.com/cooljackal/flintos/issues/45).
+For a classic ESP32 use `xtensa-esp32-none-elf` and `kernel/board-esp32-devkitc`.
+For a Pico use `cargo build` with `thumbv6m-none-eabi` and
+`kernel/board-raspberry-pi-pico`. These examples use no optional radio archives.
+
+Keep `.cargo/config.toml`, `build.rs` and `Cargo.lock` in your app repository.
+To upgrade, change all three `rev` values in `Cargo.toml` to the same full
+commit hash, rebuild and review the lockfile. The linker scripts come from
+that revision.
+
+For unpublished changes, commit locally and pass `--local` to the generator.
+This pins a file URL that depends on the checkout staying at its current path.
 
 ## Migration notes
 

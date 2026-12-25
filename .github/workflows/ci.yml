@@ -204,6 +204,9 @@ jobs:
     # flakes, re-run the job.
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Cargo fetches a pinned local Git dependency in the external app test.
+          fetch-depth: 0
 
       # The Xtensa toolchain is ~1 GB of LLVM and rustc. Downloading it on every
       # push was the most expensive thing in this workflow. Keyed on the espup
@@ -258,6 +261,15 @@ jobs:
           . "$HOME/export-esp.sh"
           make check-features BOARD=board-esp32-devkitc
           make check-features BOARD=board-esp32s2
+
+      - name: Link an external app against this exact Git revision
+        run: |
+          . "$HOME/export-esp.sh"
+          python3 tools/new-external-app.py "$RUNNER_TEMP/flint-app" --local
+          cd "$RUNNER_TEMP/flint-app"
+          cargo +esp build --target xtensa-esp32s2-none-elf --features kernel/board-esp32s2,kernel/debug-level-1
+          cargo +esp build --target xtensa-esp32-none-elf --features kernel/board-esp32-devkitc,kernel/debug-level-1
+          cargo build --target thumbv6m-none-eabi --features kernel/board-raspberry-pi-pico,kernel/debug-level-1
 
       # Build every application, not just one. An app carries its own
       # build.rs and feature pass-through, so a broken one is invisible to a

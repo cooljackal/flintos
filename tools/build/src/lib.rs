@@ -51,15 +51,13 @@ const GENERATED: &str = "target/flint32.generated.ld";
 pub fn link() {
     match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
         Ok("arm") => {
-            let script = find_script(ARM_LD_SCRIPT).unwrap_or_else(|| {
-                panic!("build: could not find {ARM_LD_SCRIPT} below a workspace ancestor")
-            });
+            let script = script_path(ARM_LD_SCRIPT);
             println!("cargo:rustc-link-arg=-T{}", script.display());
             println!("cargo:rerun-if-changed={}", script.display());
             return;
         }
         Ok("xtensa") if std::env::var("TARGET").as_deref() == Ok("xtensa-esp32s2-none-elf") => {
-            let script = find_script("arch/xtensa/esp32s2.ld").expect("S2 linker script");
+            let script = script_path("arch/xtensa/esp32s2.ld");
             println!("cargo:rustc-link-arg=-T{}", script.display());
             println!("cargo:rerun-if-changed={}", script.display());
             return;
@@ -68,14 +66,7 @@ pub fn link() {
         _ => return,
     }
 
-    let script = find_ld_script().unwrap_or_else(|| {
-        panic!(
-            "build: could not find {LD_SCRIPT} in any ancestor of \
-             CARGO_MANIFEST_DIR. An application must live inside the FlintOS \
-             workspace, or supply its own linker script instead of calling \
-             build::link()."
-        )
-    });
+    let script = script_path(LD_SCRIPT);
 
     // `CARGO_FEATURE_*` here is the *application's* feature set: this function
     // is called from the app's own build script, so the radio features an app
@@ -103,7 +94,9 @@ pub fn link() {
 
     // Best-effort: `make size` prefers this, and falls back to the template.
     // A failure here must not break the build, since it is only reporting.
-    if let Some(root) = workspace_root(&script) {
+    // Do not leave generated files in Cargo's Git checkout.
+    let root = flint_root();
+    if std::env::var_os("CARGO_MANIFEST_DIR").is_some_and(|app| Path::new(&app).starts_with(root)) {
         let findable = root.join(GENERATED);
         if let Some(dir) = findable.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -153,27 +146,19 @@ fn substitute(template: &str, dram: &DramMap) -> Result<String, String> {
     Ok(s)
 }
 
-/// The directory containing `arch/`, given the path to the linker script.
-fn workspace_root(script: &Path) -> Option<PathBuf> {
-    // <root>/arch/xtensa/flint32.ld -> <root>
-    script.parent()?.parent()?.parent().map(PathBuf::from)
+/// Compile-time manifest belongs to the helper, even when Cargo checks
+/// it out as a Git dependency. At runtime the same variable names the app.
+fn flint_root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("tools/build must live in the FlintOS tree")
 }
 
-/// Walk up from the calling crate's directory looking for the linker script.
-///
-/// Searching rather than hardcoding `../../arch/...` means an application can
-/// sit at any depth — `apps/examples/hello/`, `apps/vendor/thing/`, or a directory of
-/// the user's own — without its build script needing to know how deep it is.
-fn find_ld_script() -> Option<PathBuf> {
-    find_script(LD_SCRIPT)
-}
-
-fn find_script(relative: &str) -> Option<PathBuf> {
-    let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").ok()?);
-    manifest
-        .ancestors()
-        .map(|dir| dir.join(relative))
-        .find(|candidate| candidate.is_file())
+fn script_path(relative: &str) -> PathBuf {
+    let script = flint_root().join(relative);
+    assert!(script.is_file(), "missing linker script {}", script.display());
+    script
 }
 
 // ── Tests ───────────────────────────────────────────────────────────────────
@@ -185,12 +170,7 @@ mod tests {
     /// The real linker script, so these test the file that actually ships
     /// rather than a fixture that can drift away from it.
     fn template() -> String {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(|p| p.parent())
-            .expect("tools/build sits two levels below the workspace root")
-            .to_path_buf();
-        std::fs::read_to_string(root.join(LD_SCRIPT)).expect("the linker script is readable")
+        std::fs::read_to_string(script_path(LD_SCRIPT)).expect("the linker script is readable")
     }
 
     #[test]

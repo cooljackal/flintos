@@ -126,8 +126,7 @@ pub(crate) fn link() {
 
 /// Walk up from the calling crate looking for the workspace's blob directory.
 ///
-/// Same approach as [`crate::link`]'s search for the linker script: it means
-/// an application does not have to know how deep it sits.
+/// Archives are fetched separately and stay in the application workspace.
 fn find_blobs() -> Option<PathBuf> {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").ok()?);
     manifest
