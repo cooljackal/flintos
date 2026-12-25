@@ -17,18 +17,8 @@
 //! compare register and dispatches from its interrupt, NuttX reaches the same
 //! code, and Arduino ships esp-idf unchanged.
 //!
-//! # Which timer, and why the kernel owns it
-//!
-//! **TG0's LAC counter.** It is a fifth counter inside timer group 0, separate
-//! from the four general-purpose timers — which matters, because all four are
-//! spoken for: TIMG1/T1 is [`crate::clock`], and TIMG0/T0, TIMG0/T1 and
-//! TIMG1/T0 drive on-target self-tests. esp-idf picked the same counter for
-//! the same reason.
-//!
-//! It lives here rather than in the crate that wanted it because of the layer
-//! rules, exactly as [`crate::clock`] does: `radio/*` may name `kernel`,
-//! `hal`, `soc/*` and `lib/*` but **not `drivers/physical/*`**, so the radio
-//! adapter cannot reach TIMG at all.
+//! The board selects the compare timer and interrupt input. On boards
+//! without a backend, initialization returns false and arming is a no-op.
 //!
 //! # The callback runs in trap context
 //!
@@ -45,20 +35,8 @@
 #[cfg(target_os = "none")]
 use hal::timer::CompareTimer;
 
-/// The compare timer the kernel is built against, behind the [`CompareTimer`]
-/// seam — the one place `alarm` names a chip's timer driver. Everything else
-/// drives it through the trait, so a second SoC's compare timer slots in by
-/// implementing it (and giving `SelectedTimer` a `#[cfg]` arm).
 #[cfg(target_os = "none")]
-type SelectedTimer = esp32::EspAlarmTimer;
-
-/// The CPU interrupt input the alarm is routed to.
-///
-/// Level 1, so the trap handler serves it. 19, 20 and 21 are level 2 and would
-/// never reach `_flint_trap`; this is the sort of mistake that presents as an
-/// alarm that simply never fires.
-#[cfg(target_os = "none")]
-const ALARM_CPU_INT: u8 = 9;
+use board::{AlarmTimer as SelectedTimer, ALARM_CPU_INT};
 
 /// The timer, once `init` has run.
 ///
@@ -73,14 +51,14 @@ static mut ALARM: Option<SelectedTimer> = None;
 /// What to call when the alarm fires. `None` until [`set_handler`].
 static HANDLER: crate::smp::Spinlock<Option<fn()>> = crate::smp::Spinlock::new(None);
 
-/// Claim TG0's LAC timer, route its interrupt, and start counting.
+/// Claim the board timer, route its interrupt, and start counting.
 ///
 /// Failing is not fatal and is reported rather than panicked: the alarm is
 /// only needed by the radio, and a board that will not boot because a
 /// peripheral it is not using did not come up is worse than one that says so.
 ///
 /// # Safety
-/// Takes exclusive ownership of TIMG0's LAC registers and CPU interrupt
+/// Takes exclusive ownership of the selected timer and CPU interrupt
 /// [`ALARM_CPU_INT`]. Call once, from boot.
 #[cfg(target_os = "none")]
 pub unsafe fn init() -> bool {
@@ -106,7 +84,7 @@ pub unsafe fn init() -> bool {
 /// The trap-context half.
 #[cfg(target_os = "none")]
 #[inline(never)]
-#[link_section = ".iram1.alarm"]
+#[cfg_attr(feature = "arch-xtensa", link_section = ".iram1.alarm")]
 fn on_alarm() {
     // Acknowledge first. The LAC raises a *level* interrupt, so a handler that
     // returns without clearing it is re-entered immediately and forever.
@@ -140,7 +118,7 @@ fn wait_key() -> usize {
 }
 
 #[cfg(target_os = "none")]
-#[link_section = ".iram1.alarm"]
+#[cfg_attr(feature = "arch-xtensa", link_section = ".iram1.alarm")]
 #[inline(never)]
 fn wake_waiter() {
     crate::queue::wake_one_receiver(wait_key());
@@ -199,63 +177,6 @@ pub fn is_available() -> bool {
     #[cfg(not(target_os = "none"))]
     {
         false
-    }
-}
-
-/// The ESP32's compare timer behind the [`CompareTimer`] seam: TG0's LAC counter
-/// (see the module header for why this one). Kernel-local, not in `esp32-timg`,
-/// because claiming it needs the APB frequency from `soc_esp32` — a Layer-0 fact
-/// a Layer-1 driver may not reach — exactly as [`crate::clock`]'s ESP32 body is.
-#[cfg(target_os = "none")]
-mod esp32 {
-    use esp32_timg::lact::{Lact, TG0_LACT_INTR_SOURCE, TICKS_PER_US};
-    use esp32_timg::Group;
-    use hal::timer::CompareTimer;
-
-    /// Wraps the LAC timer so it speaks the portable seam.
-    pub struct EspAlarmTimer(Lact);
-
-    impl CompareTimer for EspAlarmTimer {
-        unsafe fn claim() -> Option<Self> {
-            // APB in MHz from the one authority; the LAC divider needs it. There
-            // is no dynamic frequency scaling on this chip (#38), so it is fixed.
-            let apb_mhz = soc_esp32::APB_HZ / 1_000_000;
-            unsafe { Lact::new(Group::Timg0, apb_mhz) }.map(EspAlarmTimer)
-        }
-
-        fn interrupt_source(&self) -> u8 {
-            TG0_LACT_INTR_SOURCE
-        }
-
-        fn enable_interrupt(&self) {
-            self.0.enable_interrupt();
-        }
-
-        fn set_after_us(&self, after_us: u64) {
-            // Absolute deadline in ticks, exactly as before the seam: sample the
-            // counter and add the delay converted to the LAC's ticks.
-            let now = self.0.now_ticks();
-            self.0.set_alarm(now + after_us * TICKS_PER_US);
-        }
-
-        // `clear_alarm` and `clear_interrupt` run from the IRAM-safe `on_alarm`
-        // handler while a flash op has the cache off, so they must be in RAM
-        // rather than a flash-resident forwarder. `#[inline]` folds them into
-        // the IRAM caller; the `.iram1.alarm` section is belt-and-suspenders in
-        // case the inliner declines, since this path only materialises once the
-        // Wi-Fi blob arms a timer and cannot be checked in a probe build. The
-        // LAC methods underneath are already in `.iram1.lact`.
-        #[inline]
-        #[link_section = ".iram1.alarm"]
-        fn clear_alarm(&self) {
-            self.0.clear_alarm();
-        }
-
-        #[inline]
-        #[link_section = ".iram1.alarm"]
-        fn clear_interrupt(&self) {
-            self.0.clear_interrupt();
-        }
     }
 }
 

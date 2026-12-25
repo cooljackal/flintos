@@ -21,6 +21,9 @@ A kernel that provides a different one refuses to build and points here.
 
 ### Added
 
+- **Portable alarm** (#156). Boards now select the compare timer. Targets
+  without one report the alarm unavailable.
+
 - **Core2 speaker** (#152). Call `board::active::speaker()` to play a repeated
   mono PCM waveform through the NS4168. The `speaker` demo plays two brief tones.
 

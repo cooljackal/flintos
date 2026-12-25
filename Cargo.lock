@@ -163,6 +163,7 @@ dependencies = [
  "esp32-ledc",
  "esp32-rmt",
  "esp32-spi",
+ "esp32-timg",
  "esp32-uart",
  "esp32s2-flash",
  "esp32s2-io",
@@ -1117,6 +1118,15 @@ name = "tfmini-s"
 version = "0.1.0"
 dependencies = [
  "api",
+]
+
+[[package]]
+name = "timerprobe"
+version = "0.1.0"
+dependencies = [
+ "api",
+ "build",
+ "kernel",
 ]
 
 [[package]]

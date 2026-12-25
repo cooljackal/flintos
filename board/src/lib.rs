@@ -47,6 +47,8 @@
 
 #![no_std]
 
+mod alarm;
+pub use alarm::{AlarmTimer, ALARM_CPU_INT};
 mod nvs;
 pub use nvs::{nvs_flash, NvsFlash};
 mod usb;

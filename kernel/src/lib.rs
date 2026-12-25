@@ -87,7 +87,6 @@ pub use esp32_rng as rng;
 #[cfg(all(target_os = "none", feature = "soc-esp32s2"))]
 pub use esp32s2_rng as rng;
 
-#[cfg(feature = "soc-esp32")]
 pub mod alarm;
 pub mod clock;
 pub mod power;
