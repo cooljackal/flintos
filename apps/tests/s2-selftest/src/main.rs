@@ -206,6 +206,36 @@ fn run() {
             tx.connect_input(30);
         }
         let probe = i2c.exchange(&[0x50], &mut []);
+        // Model a slave by switching only the master's SDA input while
+        // SCL is low. Capture the actual address from the TX pad.
+        let mut last_clk = true;
+        let mut rises = 0;
+        let mut address = 0u8;
+        let mut reply = [0; 2];
+        let expected = [0xa5u8, 0x36];
+        let i2c = unsafe { esp32s2_io::i2c::I2c::start() };
+        // Keep the 280 us exchange free of preemption while sampling edges.
+        let transfer = api::CsCell::new(()).with(|_| {
+            i2c.exchange_with(&[0x50], &mut reply, || {
+                let clk = boot.high();
+                if clk && !last_clk {
+                    if rises < 8 {
+                        address = (address << 1) | u8::from(tx.high())
+                    }
+                    rises += 1;
+                } else if !clk && last_clk {
+                    match rises {
+                        8 => write(sda, 0xbc),
+                        9..=16 | 18..=25 => {
+                            let bit = (expected[(rises / 9 - 1) as usize] >> (7 - rises % 9)) & 1;
+                            write(sda, if bit != 0 { 0xb8 } else { 0xbc });
+                        }
+                        _ => write(sda, 0x80 | 43),
+                    }
+                }
+                last_clk = clk;
+            })
+        });
         write(gpio + 0x28, 1);
         for (a, v) in boot_regs.into_iter().zip(boot_saved) {
             write(a, v)
@@ -221,7 +251,11 @@ fn run() {
         sleep_ms(5);
         log_info!("GPIO {} PWM edges {} SPI {:?}", levels, edges, response);
         log_info!("I2C probe {:?}", probe);
+        log_info!("I2C sim {:?} {} {:x} {:?}", transfer, rises, address, reply);
         assert_eq!(probe, Err(hal::bus::BusError::DeviceNotResponding));
+        transfer.unwrap();
+        assert_eq!(address, 0xa1);
+        assert_eq!(reply, expected);
         assert_eq!(levels, 1);
         assert!((16..=22).contains(&edges));
         result.unwrap();

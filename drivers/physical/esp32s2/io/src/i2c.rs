@@ -66,6 +66,18 @@ fn commands(tx: &[u8], n: usize) -> BusResult<([u32; 8], [u8; 32], usize)> {
 }
 impl PhysicalTransfer for I2c {
     fn exchange(&self, tx: &[u8], rx: &mut [u8]) -> BusResult<()> {
+        self.exchange_with(tx, rx, || {})
+    }
+}
+impl I2c {
+    /// Run a short service hook while the controller is busy. The hook must
+    /// never reenter the bus or change its configuration.
+    pub fn exchange_with(
+        &self,
+        tx: &[u8],
+        rx: &mut [u8],
+        mut service: impl FnMut(),
+    ) -> BusResult<()> {
         let (cmd, data, n) = commands(tx, rx.len())?;
         write(BASE + 4, MASTER | (1 << 10));
         write(BASE + 4, MASTER);
@@ -80,6 +92,7 @@ impl PhysicalTransfer for I2c {
         write(BASE + 0x24, 0x1ffff);
         write(BASE + 4, MASTER | (1 << 5));
         for _ in 0..200000 {
+            service();
             let flags = read(BASE + 0x20);
             if flags & 1024 != 0 {
                 return Err(BusError::DeviceNotResponding);
