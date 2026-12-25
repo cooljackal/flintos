@@ -644,7 +644,7 @@ endif
 .PHONY: check-features
 check-features: ## Lint non-default feature combinations for the selected Xtensa board
 ifeq ($(BOARD),board-esp32s2)
-	@for f in race-test usb-test adc-test,analog-loopback,twai-test,i2s-test rmt-test serial-test flash-test occupied-nvs-test panic-test; do \
+	@for f in race-test usb-test adc-test,analog-loopback,twai-test,i2s-test rmt-test ulp-test serial-test flash-test occupied-nvs-test panic-test; do \
 		echo "== s2-selftest --features $$f"; \
 		$(ESP_CARGO) clippy --target $(S2_TARGET) -Z build-std=core,compiler_builtins \
 			-p s2-selftest --no-default-features \

@@ -520,6 +520,33 @@ fn run() {
         unsafe { esp32s2_io::rmt::transmit(4, &[(4, 8); 63], None).unwrap() };
         log_info!("PASS RMT GPIO4");
     }
+    #[cfg(feature = "ulp-test")]
+    unsafe {
+        use soc_esp32s2::ulp;
+        // esp32s2ulp-elf-as counter.s, linked at zero. Data starts at word 16.
+        let mut image = [0; 17];
+        image[..10].copy_from_slice(&[
+            0x74800101, 0xd0000004, 0x74000010, 0x68000184, 0x80140003,
+            0x29cc0033, 0x800c0001, 0x1ffc003e, 0x90000001, 0xb0000000,
+        ]);
+        if let Some(cause) = ulp::wake_cause() {
+            ulp::stop();
+            let counter = ulp::read(16).unwrap() as u16;
+            log_info!("ULP wake {:x} counter {}", cause, counter);
+            assert_eq!(cause, ulp::FSM_WAKE);
+            assert!(counter >= 3);
+        } else {
+            ulp::start(&image, 1000).unwrap();
+            sleep_ms(60);
+            ulp::stop();
+            let count = ulp::read(16).unwrap() as u16;
+            log_info!("ULP awake count {}", count);
+            assert!(count >= 2);
+            sleep_ms(20);
+            ulp::start(&image, 6000).unwrap();
+            ulp::deep_sleep(300000).unwrap();
+        }
+    }
     log_info!("S2 PASS");
     #[cfg(feature = "usb-test")]
     loop {
