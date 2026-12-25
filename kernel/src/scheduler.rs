@@ -205,6 +205,7 @@ impl Affinity {
 }
 
 pub struct Scheduler {
+    pub(crate) transfers: [Option<crate::dma_broker::Transfer>; MAX_TASKS],
     pub tasks: [Option<TaskControlBlock>; MAX_TASKS],
     /// The task each core is running. Indexed by [`hal::smp::CoreId`].
     ///
@@ -230,6 +231,7 @@ impl Default for Scheduler {
 impl Scheduler {
     pub const fn new() -> Self {
         Self {
+            transfers: [None; MAX_TASKS],
             tasks: [const { None }; MAX_TASKS],
             current_per_core: [u32::MAX; hal::smp::MAX_CORES],
             ready_mask: 0,

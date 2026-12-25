@@ -14,6 +14,7 @@ kernel::flint_app!(main, abi = 2);
 
 static LOCK: Mutex<u32> = Mutex::new(0);
 static EVENTS: Queue<u32, 16> = Queue::new();
+static TICKET: AtomicU32 = AtomicU32::new(0);
 static SENT: AtomicU32 = AtomicU32::new(0);
 static DONE: AtomicU32 = AtomicU32::new(0);
 const COUNT: u32 = if cfg!(feature = "race-test") {
@@ -81,6 +82,11 @@ fn run() {
         kernel::scheduler::with(|s| s.tasks[s.current() as usize].as_ref().unwrap().stack_hwm);
     assert!(used > 0 && used < 8192);
     log_info!("PASS preempted windows, stack used {}", used);
+    // Simulate two DMA engines, with the first completing via a timer IRQ.
+    let first = api::dma::begin(&api::dma::alloc(4).unwrap()).unwrap();
+    let second = api::dma::begin(&api::dma::alloc(4).unwrap()).unwrap();
+    kernel::dma_broker::signal_complete(second);
+    TICKET.store(first.raw(), Ordering::Release);
     unsafe {
         api::interrupt::connect(19, timer_irq).unwrap();
         // ESP-IDF esp32s2 timer_group_reg.h: 1 MHz, drift past tick boundaries in race mode.
@@ -98,6 +104,9 @@ fn run() {
         T.add(0x98 / 4).write_volatile(1);
         T.write_volatile(CONFIG);
     }
+    api::dma::await_transfer(first, 100).unwrap();
+    api::dma::await_transfer(second, 0).unwrap();
+    log_info!("PASS reversed DMA tickets via timer IRQ");
     let mut timeouts = 0;
     for expected in 0..COUNT {
         let event = match queue::recv(&EVENTS, if cfg!(feature = "race-test") { 1 } else { 100 }) {
@@ -396,6 +405,11 @@ fn timer_irq() {
     unsafe {
         T.add(0xa4 / 4).write_volatile(1);
         T.write_volatile(if seq + 1 < COUNT { CONFIG } else { 0 });
+    }
+    if seq == 0 {
+        kernel::dma_broker::signal_complete(api::dma::DmaTransferId::from_raw(
+            TICKET.load(Ordering::Acquire),
+        ));
     }
     DELIVERED.increment();
     assert!(EVENTS.send_isr(seq).is_ok());

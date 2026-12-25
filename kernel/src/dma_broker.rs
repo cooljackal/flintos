@@ -117,78 +117,102 @@ fn checked_align_up4(size: u32) -> Option<u32> {
 // finished. Physical drivers may depend on `hal` and `soc/*` only, so they have
 // no queues and no scheduler. They raise the interrupt; this waits on it.
 
-/// Completion ids, published by a driver's top-half and consumed by the task
-/// that started the transfer.
-///
-/// Depth 4 rather than 1: a task that gives up on a timeout leaves its
-/// completion to arrive afterwards, and a queue with no room for it would hand
-/// that stale one to the next transfer's wait.
-static COMPLETIONS: api::queue::Queue<u32, 4> = api::queue::Queue::new();
+// Reserve completion space before starting hardware. The scheduler lock
+// makes checking the flag and going to sleep atomic with the ISR wake.
+#[derive(Clone, Copy)]
+pub(crate) struct Transfer {
+    id: u32,
+    pub(crate) owner: u32,
+    done: bool,
+    waiting: bool,
+}
 
-/// Begin a transfer and get the id its completion will carry.
-///
-/// Checks the caller owns the buffer. Starting the engine is the driver's job;
-/// this only mints the id the two sides agree on.
+use crate::scheduler::{self, TaskState};
+
 pub fn begin(handle: &DmaHandle) -> Result<DmaTransferId, DmaError> {
-    let current = crate::scheduler::with(|s| s.current());
-    if handle.owner_task() != current {
-        return Err(DmaError::NotOwner);
-    }
-    Ok(DmaTransferId::from_raw(
-        NEXT_TRANSFER_ID.fetch_add(1, Ordering::SeqCst),
-    ))
+    begin_pair(handle, handle)
 }
 
-/// Begin one transfer spanning two owned buffers.
-///
-/// Full-duplex engines read one broker allocation while writing another. Both
-/// ownership checks happen before the id is minted, so a driver cannot start
-/// half of a transfer over another task's memory.
-pub fn begin_pair(
-    source: &DmaHandle,
-    destination: &DmaHandle,
-) -> Result<DmaTransferId, DmaError> {
-    let current = crate::scheduler::with(|s| s.current());
-    if source.owner_task() != current || destination.owner_task() != current {
-        return Err(DmaError::NotOwner);
-    }
-    Ok(DmaTransferId::from_raw(
-        NEXT_TRANSFER_ID.fetch_add(1, Ordering::SeqCst),
-    ))
+pub fn begin_pair(source: &DmaHandle, destination: &DmaHandle) -> Result<DmaTransferId, DmaError> {
+    scheduler::with(|s| {
+        let owner = s.current();
+        if source.owner_task() != owner || destination.owner_task() != owner {
+            return Err(DmaError::NotOwner);
+        }
+        let slot = s
+            .transfers
+            .iter()
+            .position(Option::is_none)
+            .ok_or(DmaError::PoolExhausted)?;
+        loop {
+            let id = NEXT_TRANSFER_ID.fetch_add(1, Ordering::Relaxed);
+            if id != 0 && !s.transfers.iter().flatten().any(|t| t.id == id) {
+                s.transfers[slot] = Some(Transfer {
+                    id,
+                    owner,
+                    done: false,
+                    waiting: false,
+                });
+                return Ok(DmaTransferId::from_raw(id));
+            }
+        }
+    })
 }
 
-/// Signal that `id` has finished. **Call from a driver's top-half.**
-///
-/// The queue's ISR path, which wakes a blocked receiver. A full queue drops
-/// the message rather than retrying: an ISR that spins waiting for a task to
-/// drain something is an ISR that never returns.
+/// Publish only to the matching reservation. Ignore late or duplicate interrupts.
 pub fn signal_complete(id: DmaTransferId) {
-    let _ = COMPLETIONS.send_isr(id.raw());
+    scheduler::with(|s| {
+        if let Some(t) = s.transfers.iter_mut().flatten().find(|t| t.id == id.raw()) {
+            t.done = true;
+            if core::mem::take(&mut t.waiting) {
+                let owner = t.owner;
+                s.unblock(owner);
+            }
+        }
+    });
 }
 
-/// Block until `id` completes, or `timeout_ms` passes.
-///
-/// A real block, not a poll. It was a 1 ms sampling loop for exactly as long
-/// as `queue::deadline_for` was taking the scheduler lock recursively and
-/// panicking every blocking receive; with that fixed the task can be
-/// descheduled properly and woken by the interrupt.
-///
-/// Completions for *other* transfers are discarded rather than put back. A
-/// stale id belongs to a transfer whose waiter has already given up, and
-/// returning it to the queue would spin this loop against something that never
-/// drains.
 pub fn await_transfer(id: DmaTransferId, timeout_ms: u32) -> Result<(), DmaError> {
-    let deadline = api::timer::now_ms().saturating_add(timeout_ms as u64);
-    loop {
-        let left = deadline.saturating_sub(api::timer::now_ms());
-        if left == 0 {
-            return Err(DmaError::Timeout);
+    if crate::interrupt::in_interrupt() {
+        return Err(DmaError::NotOwner);
+    }
+    let slot = scheduler::with(|s| {
+        let owner = s.current();
+        let index = s
+            .transfers
+            .iter()
+            .position(|t| t.is_some_and(|t| t.id == id.raw()))
+            .ok_or(DmaError::Timeout)?;
+        let t = s.transfers[index].as_mut().unwrap();
+        if t.owner != owner {
+            return Err(DmaError::NotOwner);
         }
-        match api::queue::recv(&COMPLETIONS, left as u32) {
-            Ok(got) if got == id.raw() => return Ok(()),
-            Ok(_) => continue,
-            Err(_) => return Err(DmaError::Timeout),
+        if t.done || timeout_ms == 0 {
+            let done = t.done;
+            s.transfers[index] = None;
+            return done.then_some(None).ok_or(DmaError::Timeout);
         }
+        t.waiting = true;
+        let deadline = if timeout_ms == u32::MAX {
+            0
+        } else {
+            s.ticks().saturating_add(timeout_ms as u64)
+        };
+        s.tasks[owner as usize].as_mut().unwrap().sleep_until = deadline;
+        s.block_current(TaskState::BlockedRecv);
+        Ok(Some(index))
+    })?;
+    if let Some(index) = slot {
+        scheduler::request_switch();
+        scheduler::with(|s| {
+            s.transfers[index]
+                .take()
+                .filter(|t| t.done)
+                .ok_or(DmaError::Timeout)?;
+            Ok(())
+        })
+    } else {
+        Ok(())
     }
 }
 
@@ -203,6 +227,29 @@ mod tests {
     /// of pool has to start from a known state.
     fn rewind() {
         unsafe { DMA_OFFSET = 0 };
+    }
+
+    #[test]
+    fn reverse_completions_survive_other_owners_and_stale_interrupts() {
+        let _k = testsupport::lock();
+        rewind();
+        let a = testsupport::task(3);
+        let b = testsupport::task(4);
+        testsupport::run(a);
+        let buf = alloc(4).unwrap();
+        let stale = begin(&buf).unwrap();
+        assert_eq!(await_transfer(stale, 0), Err(DmaError::Timeout));
+        let first = begin(&buf).unwrap();
+        testsupport::run(b);
+        let second = begin(&alloc(4).unwrap()).unwrap();
+        signal_complete(second);
+        signal_complete(stale);
+        signal_complete(first);
+        testsupport::run(a);
+        assert_eq!(await_transfer(second, 0), Err(DmaError::NotOwner));
+        assert_eq!(await_transfer(first, 100), Ok(()));
+        testsupport::run(b);
+        assert_eq!(await_transfer(second, 100), Ok(()));
     }
 
     #[test]

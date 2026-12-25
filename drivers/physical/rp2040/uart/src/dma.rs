@@ -67,6 +67,7 @@ impl Transfer<'_> {
 
 impl Drop for Transfer<'_> {
     fn drop(&mut self) {
+        let _ = broker_await(self.id, 0);
         self.stop();
     }
 }
@@ -113,13 +114,15 @@ impl Rp2040Uart {
         }
 
         let id = broker_begin_pair(tx, rx)?;
-        rx_channel
-            .publish_completion(id.raw())
-            .map_err(map_dma_error)?;
+        rx_channel.publish_completion(id.raw()).map_err(|e| {
+            let _ = broker_await(id, 0);
+            map_dma_error(e)
+        })?;
 
         unsafe { self.reg(DMACR).write_volatile(DMACR_RXDMAE | DMACR_TXDMAE) };
         if dma::start_mask((1 << rx_channel.number()) | (1 << tx_channel.number())).is_err() {
             unsafe { self.reg(DMACR).write_volatile(0) };
+            let _ = broker_await(id, 0);
             return Err(hal::bus::BusError::DmaError.into());
         }
 

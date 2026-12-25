@@ -49,10 +49,7 @@ pub fn begin(handle: &DmaHandle) -> Result<DmaTransferId, DmaError> {
 }
 
 /// Begin one full-duplex transfer over two buffers owned by the calling task.
-pub fn begin_pair(
-    source: &DmaHandle,
-    destination: &DmaHandle,
-) -> Result<DmaTransferId, DmaError> {
+pub fn begin_pair(source: &DmaHandle, destination: &DmaHandle) -> Result<DmaTransferId, DmaError> {
     extern "Rust" {
         fn _flint_sys_dma_begin_pair(
             source: &DmaHandle,
@@ -64,6 +61,8 @@ pub fn begin_pair(
 
 /// Block until `id` completes, or `timeout_ms` passes.
 ///
+/// Each begin reserves a completion slot until this call returns. Use a zero
+/// timeout to retire a failed submission. A timeout does not stop the engine.
 /// A real block: the task is descheduled and woken by the transfer's
 /// interrupt, not spun in a poll. Returns [`DmaError::Timeout`] if the
 /// completion does not arrive in time.

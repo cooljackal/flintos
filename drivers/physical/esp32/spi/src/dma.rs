@@ -46,9 +46,9 @@ use soc_esp32::poll;
 use soc_esp32::reg;
 
 use super::{
-    dma_slot, Esp32Spi, MAX_DESCS, SPI_CK_I_EDGE, SPI_CK_OUT_EDGE, SPI_CMD, SPI_CMD_USR,
-    SPI_DMA, SPI_DOUTDIN, SPI_MISO_DLEN, SPI_MOSI_DLEN, SPI_SLAVE, SPI_SYNC_RESET,
-    SPI_TIMEOUT_US, SPI_TRANS_DONE, SPI_USER, SPI_USR_MISO, SPI_USR_MOSI,
+    dma_slot, Esp32Spi, MAX_DESCS, SPI_CK_I_EDGE, SPI_CK_OUT_EDGE, SPI_CMD, SPI_CMD_USR, SPI_DMA,
+    SPI_DOUTDIN, SPI_MISO_DLEN, SPI_MOSI_DLEN, SPI_SLAVE, SPI_SYNC_RESET, SPI_TIMEOUT_US,
+    SPI_TRANS_DONE, SPI_USER, SPI_USR_MISO, SPI_USR_MOSI,
 };
 
 // ── The kernel DMA broker, reached over the syscall ABI seam ─────────────────
@@ -102,6 +102,12 @@ static SPI_DMA_PENDING: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
 #[must_use = "a started DMA transfer should be awaited"]
 pub struct Transfer {
     id: DmaTransferId,
+}
+
+impl Drop for Transfer {
+    fn drop(&mut self) {
+        let _ = broker_await(self.id, 0);
+    }
 }
 
 impl Transfer {
@@ -246,6 +252,7 @@ impl Esp32Spi {
         // awaits the returned transfer.
         if let Err(e) = unsafe { self.start_dma(tx_head, rx_head, len) } {
             SPI_DMA_PENDING[s].store(0, Ordering::SeqCst);
+            let _ = broker_await(id, 0);
             return Err(e.into());
         }
         Ok(Transfer { id })
@@ -350,8 +357,7 @@ impl Esp32Spi {
 
         // (3) Clear the prior transaction's completion flags.
         reg::clear(slave, SPI_TRANS_DONE);
-        reg::at(self.base, SPI_DMA_INT_CLR)
-            .write_volatile(SPI_IN_SUC_EOF | SPI_OUT_EOF);
+        reg::at(self.base, SPI_DMA_INT_CLR).write_volatile(SPI_IN_SUC_EOF | SPI_OUT_EOF);
 
         // (4) Bit lengths (bits − 1).
         let bits = (len as u32) * 8 - 1;
@@ -499,7 +505,6 @@ impl Esp32Spi {
             reg::at(self.base, SPI_DMA_IN_LINK).write_volatile(SPI_INLINK_STOP);
         }
     }
-
 }
 
 // ── Tests ───────────────────────────────────────────────────────────────────
