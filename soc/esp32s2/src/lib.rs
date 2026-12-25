@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #![no_std]
+pub mod dma;
 
 #[cfg(target_arch = "xtensa")]
 #[path = "../../esp32/src/app_desc.rs"]

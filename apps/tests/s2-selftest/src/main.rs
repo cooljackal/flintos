@@ -96,6 +96,14 @@ fn run() {
     kernel::rng::fill(&mut bytes);
     assert!(bytes.iter().any(|&b| b != bytes[0]));
     log_info!("PASS RNG activity");
+    let src: [u32; 128] = core::array::from_fn(|i| 0xabcd0000 + i as u32);
+    let mut dst = [0; 129];
+    for len in [1, 7, 128] {
+        unsafe { soc_esp32s2::dma::copy(&src[..len], &mut dst[..len]).unwrap() };
+        assert_eq!(&src[..len], &dst[..len]);
+        assert_eq!(dst[len], 0);
+    }
+    log_info!("PASS DMA copies and guard word");
     #[cfg(feature = "flash-test")]
     check_flash();
     log_info!("S2 PASS");
