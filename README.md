@@ -65,8 +65,9 @@ See [S2 hardware checks](doc/esp32s2-acceptance.md) for setup and limits.
 | I²C and SPI | ✅ | 🚧 Simulated I²C peer, SPI2 loopback | ✅ [Polled transfers](doc/rp2040-bus-acceptance.md) |
 | PWM, hardware timers and ADC | ✅ | ✅ ADC1 raw | ✅ |
 | Flash key/value storage | ✅ | ✅ Scratch sector | ✅ [Reserved 16 KiB](doc/rp2040-flash-acceptance.md) |
-| ADC2 and DAC | ✅ Loopback | ⛔ | — |
-| CAN (TWAI) and I²S | ✅ Loopback | ⛔ | — |
+| ADC2 and DAC | ✅ Loopback | ✅ [Limited ranges](doc/esp32s2-acceptance.md#loopback-tests) | — |
+| CAN (TWAI) | ✅ Self-reception | ✅ Standard frames, self-reception | — |
+| I²S | ✅ DMA loopback | ✅ DMA loopback | — |
 | ULP coprocessor | ✅ FSM counter and deep-sleep wake (`ulpprobe`) | ⛔ | — |
 | RMT pulse generator | ✅ | ⛔ | — |
 | Cryptographic hardware RNG | ✅ | 🚧 Activity only | — |
@@ -101,7 +102,9 @@ Networking on RP2040 remains unverified.
 - **ESP32 loopback.** DevKitC tests cover DAC to ADC2, ADC2 contention with the radio,
   CAN self-receive and one-pad I²S DMA. They do not establish analog accuracy or
   interoperability on a physical CAN bus.
-- **ESP32-S2.** External I²C and SPI devices, native USB enumeration and CDC echo
+- **ESP32-S2.** DAC output read back through ADC2 rose with the tested codes
+  on GPIO17 and in the upper range on GPIO18. Low codes on GPIO18 gave
+  inconsistent readings. External I²C and SPI devices, native USB enumeration and CDC echo
   remain unverified. Use a dedicated blank region for settings. The store refuses
   to write over unrecognized data in the default partition.
 - **Pico ADC and entropy.** The ADC test sampled the internal temperature sensor
