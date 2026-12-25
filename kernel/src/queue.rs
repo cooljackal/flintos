@@ -217,50 +217,75 @@ fn remaining_for(deadline: u64, now: u64) -> Option<u32> {
 /// interrupt context — blocking there would suspend the interrupted task,
 /// not the caller, wedging it forever, so we refuse instead.
 pub fn block_send(q_addr: usize, timeout_ms: u32) -> bool {
-    if crate::interrupt::in_interrupt() {
-        crate::debug::log::write(
-            api::debug::log::Level::Error,
-            &format_args!("queue::block_send called from interrupt context (q={:#x})", q_addr),
-        );
+    wait_if_needed(q_addr, timeout_ms, true, &|| false)
+}
+
+/// Recheck the ring while holding the same scheduler lock as both wake
+/// paths. A peer that publishes later has to wait for enrolment to finish.
+/// The predicate must only inspect the ring and must never take a lock.
+pub(crate) fn wait_if_needed(
+    q_addr: usize,
+    timeout_ms: u32,
+    send: bool,
+    ready: &dyn Fn() -> bool,
+) -> bool {
+    if crate::interrupt::in_interrupt() || timeout_ms == 0 {
         return false;
     }
-    // Outside the lock below: `deadline_for` needs the tick, and reading it
-    // through `scheduler::with` while already inside one is the reentrancy
-    // that panicked.
-    let now = scheduler::with(|s| s.ticks());
-    let cur = scheduler::with(|sched| {
+    let blocked = scheduler::with(|sched| {
+        if ready() {
+            return Ok(None);
+        }
         let cur = sched.current();
-        let dl = deadline_for(timeout_ms, now);
-        if let Some(tcb) = &mut sched.tasks[cur as usize] {
-            tcb.sleep_until = dl;
-        }
-        let ok = with_waiters(|w| match w.find_or_create(q_addr) {
-            Some(l) => push(&mut l.send_waiters, &mut l.send_count, cur),
-            None => false,
-        });
-        if ok {
-            sched.block_current(TaskState::BlockedSend);
-            Some(cur)
-        } else {
-            None
-        }
-    });
-    let cur = match cur {
-        Some(c) => c,
-        None => return false, // table/list full — cannot block
-    };
-    note_wait(cur, Wait { addr: q_addr, send: true, timeout_ms, since: now });
-    scheduler::request_switch();
-
-    // Resumed: still listed ⇒ timed out; removed ⇒ woken by a slot.
-    let woken = with_waiters(|w| {
-        if let Some(l) = w.find(q_addr) {
-            if contains(&l.send_waiters, l.send_count, cur) {
-                remove(&mut l.send_waiters, &mut l.send_count, cur);
+        let now = sched.ticks();
+        let listed = with_waiters(|w| {
+            let Some(list) = w.find_or_create(q_addr) else {
                 return false;
+            };
+            if send {
+                push(&mut list.send_waiters, &mut list.send_count, cur)
+            } else {
+                push(&mut list.recv_waiters, &mut list.recv_count, cur)
             }
+        });
+        if !listed {
+            return Err(());
         }
-        true
+        if let Some(tcb) = &mut sched.tasks[cur as usize] {
+            tcb.sleep_until = deadline_for(timeout_ms, now);
+        }
+        sched.block_current(if send {
+            TaskState::BlockedSend
+        } else {
+            TaskState::BlockedRecv
+        });
+        note_wait(
+            cur,
+            Wait {
+                addr: q_addr,
+                send,
+                timeout_ms,
+                since: now,
+            },
+        );
+        Ok(Some(cur))
+    });
+    let cur = match blocked {
+        Ok(None) => return true,
+        Err(()) => return false,
+        Ok(Some(cur)) => cur,
+    };
+    scheduler::request_switch();
+    let woken = with_waiters(|w| {
+        let Some(l) = w.find(q_addr) else { return true };
+        let (list, count) = if send {
+            (&mut l.send_waiters, &mut l.send_count)
+        } else {
+            (&mut l.recv_waiters, &mut l.recv_count)
+        };
+        let timed_out = contains(list, *count, cur);
+        remove(list, count, cur);
+        !timed_out
     });
     clear_wait(cur);
     woken
@@ -320,52 +345,7 @@ pub fn waiting_on(task: u32) -> Option<Wait> {
 
 /// Block the caller waiting to receive on an empty queue. See [`block_send`].
 pub fn block_recv(q_addr: usize, timeout_ms: u32) -> bool {
-    if crate::interrupt::in_interrupt() {
-        crate::debug::log::write(
-            api::debug::log::Level::Error,
-            &format_args!("queue::block_recv called from interrupt context (q={:#x})", q_addr),
-        );
-        return false;
-    }
-    // Outside the lock below: `deadline_for` needs the tick, and reading it
-    // through `scheduler::with` while already inside one is the reentrancy
-    // that panicked.
-    let now = scheduler::with(|s| s.ticks());
-    let cur = scheduler::with(|sched| {
-        let cur = sched.current();
-        let dl = deadline_for(timeout_ms, now);
-        if let Some(tcb) = &mut sched.tasks[cur as usize] {
-            tcb.sleep_until = dl;
-        }
-        let ok = with_waiters(|w| match w.find_or_create(q_addr) {
-            Some(l) => push(&mut l.recv_waiters, &mut l.recv_count, cur),
-            None => false,
-        });
-        if ok {
-            sched.block_current(TaskState::BlockedRecv);
-            Some(cur)
-        } else {
-            None
-        }
-    });
-    let cur = match cur {
-        Some(c) => c,
-        None => return false,
-    };
-    note_wait(cur, Wait { addr: q_addr, send: false, timeout_ms, since: now });
-    scheduler::request_switch();
-
-    let woken = with_waiters(|w| {
-        if let Some(l) = w.find(q_addr) {
-            if contains(&l.recv_waiters, l.recv_count, cur) {
-                remove(&mut l.recv_waiters, &mut l.recv_count, cur);
-                return false;
-            }
-        }
-        true
-    });
-    clear_wait(cur);
-    woken
+    wait_if_needed(q_addr, timeout_ms, false, &|| false)
 }
 
 /// Test a resource and enrol as a waiter **without a gap between the two**.
@@ -415,11 +395,7 @@ pub fn consume_or_block_waking_sender(
 /// join the queue of those waiting for room.
 ///
 /// On success one receiver is woken, because an item has appeared.
-pub fn produce_or_block(
-    q_addr: usize,
-    timeout_ms: u32,
-    produce: impl FnOnce() -> bool,
-) -> bool {
+pub fn produce_or_block(q_addr: usize, timeout_ms: u32, produce: impl FnOnce() -> bool) -> bool {
     test_or_enrol(q_addr, timeout_ms, true, true, produce)
 }
 
@@ -439,7 +415,10 @@ fn test_or_enrol(
     if crate::interrupt::in_interrupt() {
         crate::debug::log::write(
             api::debug::log::Level::Error,
-            &format_args!("queue::consume_or_block called from interrupt context (q={:#x})", q_addr),
+            &format_args!(
+                "queue::consume_or_block called from interrupt context (q={:#x})",
+                q_addr
+            ),
         );
         // Still give it its chance: a try-style call from an interrupt is
         // legal, it just cannot block afterwards.
@@ -510,7 +489,15 @@ fn test_or_enrol(
         // re-tests either way, and `ready` reports which by its own effect.
         return true;
     };
-    note_wait(cur, Wait { addr: q_addr, send: sending, timeout_ms, since: now });
+    note_wait(
+        cur,
+        Wait {
+            addr: q_addr,
+            send: sending,
+            timeout_ms,
+            since: now,
+        },
+    );
     scheduler::request_switch();
     with_waiters(|w| {
         if let Some(l) = w.find(q_addr) {
@@ -642,7 +629,11 @@ mod tests {
         let deadline = deadline_for(10, 100);
         assert_eq!(remaining_for(deadline, 104), Some(6));
         assert_eq!(remaining_for(deadline, 107), Some(3));
-        assert_eq!(remaining_for(deadline, 110), None, "expired, so no further block");
+        assert_eq!(
+            remaining_for(deadline, 110),
+            None,
+            "expired, so no further block"
+        );
         assert_eq!(remaining_for(deadline, 999), None, "and it stays expired");
     }
 

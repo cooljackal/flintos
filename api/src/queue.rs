@@ -150,7 +150,12 @@ impl<T, const N: usize> Queue<T, N> {
             // *then* read the payload, leaving a window where a producer
             // gated purely on the `tail - head` count could reuse the slot.
             if self.state[slot]
-                .compare_exchange(SLOT_READY, SLOT_READING, Ordering::AcqRel, Ordering::Acquire)
+                .compare_exchange(
+                    SLOT_READY,
+                    SLOT_READING,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                )
                 .is_err()
             {
                 // Producer reserved the position but hasn't published yet
@@ -204,6 +209,22 @@ impl<T, const N: usize> Queue<T, N> {
         N as u32
     }
 
+    // Only a hint to retry. The normal CAS path still owns the payload.
+    // Check physical availability too: a reserved slot may be in flight.
+    #[cfg(not(test))]
+    fn ready(&self, send: bool) -> bool {
+        if N == 0 {
+            return false;
+        }
+        let head = self.head.load(Ordering::Acquire);
+        let tail = self.tail.load(Ordering::Acquire);
+        if send {
+            tail.wrapping_sub(head) < N && self.state[tail % N].load(Ordering::Acquire) == SLOT_FREE
+        } else {
+            head != tail && self.state[head % N].load(Ordering::Acquire) == SLOT_READY
+        }
+    }
+
     fn addr(&self) -> usize {
         self as *const _ as usize
     }
@@ -235,7 +256,9 @@ impl Deadline {
         if timeout_ms == u32::MAX {
             Deadline { at: None }
         } else {
-            Deadline { at: Some(now.saturating_add(timeout_ms as u64)) }
+            Deadline {
+                at: Some(now.saturating_add(timeout_ms as u64)),
+            }
         }
     }
 
@@ -263,7 +286,8 @@ pub fn send<T, const N: usize>(
     msg: T,
     timeout_ms: u32,
 ) -> Result<(), SendError<T>> {
-    #[cfg_attr(test, allow(unused_mut))] // only reassigned in the #[cfg(not(test))] retry loop below
+    #[cfg_attr(test, allow(unused_mut))]
+    // only reassigned in the #[cfg(not(test))] retry loop below
     let mut msg = match q.try_send(msg) {
         Ok(()) => {
             wake_receiver(q.addr());
@@ -282,7 +306,7 @@ pub fn send<T, const N: usize>(
                 Some(r) => r,
                 None => return Err(SendError(msg)), // deadline already passed
             };
-            if !block_send(q.addr(), remaining) {
+            if !wait(q.addr(), remaining, true, &|| q.ready(true)) {
                 return Err(SendError(msg)); // timed out
             }
             match q.try_send(msg) {
@@ -316,7 +340,7 @@ pub fn recv<T, const N: usize>(q: &Queue<T, N>, timeout_ms: u32) -> Result<T, Re
                 Some(r) => r,
                 None => return Err(RecvError::Timeout), // deadline already passed
             };
-            if !block_recv(q.addr(), remaining) {
+            if !wait(q.addr(), remaining, false, &|| q.ready(false)) {
                 return Err(RecvError::Timeout); // timed out
             }
             if let Ok(m) = q.try_recv() {
@@ -336,18 +360,16 @@ pub fn depth<T, const N: usize>(q: &Queue<T, N>) -> u32 {
 
 // Kernel waiter bridge.
 #[cfg(not(test))]
-fn block_send(q_addr: usize, timeout_ms: u32) -> bool {
+fn wait(q_addr: usize, timeout_ms: u32, send: bool, ready: &dyn Fn() -> bool) -> bool {
     extern "Rust" {
-        fn _flint_sys_queue_block_send(q_addr: usize, timeout_ms: u32) -> bool;
+        fn _flint_sys_queue_wait(
+            q_addr: usize,
+            timeout_ms: u32,
+            send: bool,
+            ready: &dyn Fn() -> bool,
+        ) -> bool;
     }
-    unsafe { _flint_sys_queue_block_send(q_addr, timeout_ms) }
-}
-#[cfg(not(test))]
-fn block_recv(q_addr: usize, timeout_ms: u32) -> bool {
-    extern "Rust" {
-        fn _flint_sys_queue_block_recv(q_addr: usize, timeout_ms: u32) -> bool;
-    }
-    unsafe { _flint_sys_queue_block_recv(q_addr, timeout_ms) }
+    unsafe { _flint_sys_queue_wait(q_addr, timeout_ms, send, ready) }
 }
 fn wake_receiver(q_addr: usize) {
     #[cfg(not(test))]

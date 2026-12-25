@@ -228,9 +228,7 @@ pub fn _flint_sys_dma_available() -> u32 {
 /// Begin a transfer over an owned buffer and mint its completion id. Backs
 /// [`api::dma::begin`].
 #[no_mangle]
-pub fn _flint_sys_dma_begin(
-    handle: &hal::DmaHandle,
-) -> Result<hal::DmaTransferId, hal::DmaError> {
+pub fn _flint_sys_dma_begin(handle: &hal::DmaHandle) -> Result<hal::DmaTransferId, hal::DmaError> {
     crate::dma_broker::begin(handle)
 }
 
@@ -260,4 +258,53 @@ pub fn _flint_sys_log_write(level: api::debug::log::Level, args: &core::fmt::Arg
 #[no_mangle]
 pub fn _flint_sys_panic(args: &core::fmt::Arguments<'_>) -> ! {
     debug::panic::handle(args)
+}
+
+/// Recheck a typed queue before committing to a sleep. The ring is generic
+/// over its capacity and item type, so the API supplies the readiness test.
+#[no_mangle]
+pub fn _flint_sys_queue_wait(
+    addr: usize,
+    timeout_ms: u32,
+    send: bool,
+    ready: &dyn Fn() -> bool,
+) -> bool {
+    #[cfg(test)]
+    queue_gap::interleave(addr, send);
+    kqueue::wait_if_needed(addr, timeout_ms, send, ready)
+}
+
+#[cfg(test)]
+mod queue_gap {
+    use crate::testsupport as ts;
+    use api::queue::{self, Queue};
+    static RX: Queue<u32, 1> = Queue::new();
+    static TX: Queue<u32, 1> = Queue::new();
+
+    // Force exactly one operation between the API's failed attempt and
+    // waiter registration, before the scheduler lock is taken.
+    pub(super) fn interleave(addr: usize, send: bool) {
+        if !send && addr == core::ptr::addr_of!(RX) as usize {
+            RX.send_isr(42).unwrap();
+        }
+        if send && addr == core::ptr::addr_of!(TX) as usize {
+            assert_eq!(queue::recv(&TX, 0), Ok(1));
+        }
+    }
+
+    #[test]
+    fn receiver_does_not_sleep_after_isr_publication() {
+        let _g = ts::lock();
+        ts::run(ts::task(7));
+        assert_eq!(queue::recv(&RX, u32::MAX), Ok(42));
+    }
+
+    #[test]
+    fn sender_does_not_sleep_after_slot_freed() {
+        let _g = ts::lock();
+        ts::run(ts::task(7));
+        TX.try_send(1).unwrap();
+        assert!(queue::send(&TX, 2, u32::MAX).is_ok());
+        assert_eq!(TX.try_recv(), Ok(2));
+    }
 }
