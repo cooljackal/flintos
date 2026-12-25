@@ -11,7 +11,7 @@
 
 **FlintOS is a preemptive real-time OS for ESP32, ESP32-S2 and RP2040 boards, written in `no_std` Rust.**
 
-[Quickstart](#quickstart) · [Supported boards](#supported-boards) · [Documentation][wiki] · [API reference][apidocs] · [Issues][issues]
+[Quickstart](#quickstart) · [Architectures](#architectures) · [Supported boards](#supported-boards) · [Documentation][wiki] · [API reference][apidocs] · [Issues][issues]
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![CI](https://github.com/cooljackal/flintos/actions/workflows/ci.yml/badge.svg)](https://github.com/cooljackal/flintos/actions/workflows/ci.yml)
@@ -23,6 +23,16 @@
 
 **Pre-alpha. For development and testing only.** All three targets boot and run preemptive tasks on hardware.
 Drivers are still evolving and the API can change.
+
+### Architectures
+
+| Architecture | Chip | FlintOS support |
+|---|---|---|
+| Arm Cortex-M0+ | RP2040 | Dual-core tested |
+| Xtensa LX6 | ESP32 | Dual-core tested |
+| Xtensa LX7 | ESP32-S2 | [Single-core tested](doc/esp32s2-acceptance.md) |
+| Xtensa LX7 | ESP32-S3 | Planned |
+| RISC-V | ESP32-C3, ESP32-C6 | Planned |
 
 ### Kernel
 
@@ -44,7 +54,6 @@ Ordinary tasks and drivers remain trusted. See the [capability audit](doc/rp2040
 The single-core **ESP32-S2 (Xtensa LX7)** passed scheduling, priority inheritance,
 interrupt queue, watchdog, panic recovery, stack, metrics and DMA tests.
 See [S2 hardware checks](doc/esp32s2-acceptance.md) for setup and limits.
-ESP32-S3 support is pending.
 
 ### Peripherals
 
