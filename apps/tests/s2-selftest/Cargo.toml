@@ -12,6 +12,9 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+tfmini-s = { path = "../../../drivers/logical/tfmini-s" }
+pms5003 = { path = "../../../drivers/logical/pms5003" }
+max31855 = { path = "../../../drivers/logical/max31855" }
 esp32s2-io = { path = "../../../drivers/physical/esp32s2/io" }
 esp32s2-uart = { path = "../../../drivers/physical/esp32s2/uart" }
 kvstore = { path = "../../../lib/kvstore" }

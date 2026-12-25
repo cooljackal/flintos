@@ -24,6 +24,42 @@ const COUNT: u32 = if cfg!(feature = "race-test") {
 };
 static DELIVERED: api::debug::metrics::Counter = api::debug::metrics::Counter::new("irq_delivered");
 
+// Synthetic samples. UART1 loops back internally at the test baud rate.
+// No external SPI pins are assigned, so only decode the thermocouple word.
+fn check_sensors(port: &dyn api::ByteStream) {
+    let mut dust = pms5003::Pms5003::new(port);
+    let mut frame = [0; 32];
+    frame[..4].copy_from_slice(&[0x42, 0x4d, 0, 28]);
+    frame[10..16].copy_from_slice(&[0, 5, 0, 12, 0, 30]);
+    frame[31] = 218;
+    assert_eq!(port.write(&frame[..13]), 13);
+    sleep_ms(5);
+    assert!(dust.poll().unwrap().is_none());
+    assert_eq!(port.write(&frame[13..]), 19);
+    sleep_ms(5);
+    let pm = dust.poll().unwrap().unwrap();
+    assert_eq!((pm.pm1, pm.pm2_5, pm.pm10), (5, 12, 30));
+
+    let mut lidar = tfmini_s::TfminiS::new(port);
+    let mut packet = [0x59, 0x59, 44, 1, 0x34, 0x12, 0, 9, 0];
+    assert_eq!(port.write(&packet), 9);
+    packet[8] = 46;
+    assert_eq!(port.write(&packet), 9);
+    sleep_ms(5);
+    assert!(lidar.poll().unwrap().is_none());
+    let sample = lidar.poll().unwrap().unwrap();
+    assert_eq!(sample.distance, tfmini_s::Distance::Centimetres(300));
+    assert_eq!(sample.strength, 0x1234);
+    log_info!("PASS UART1 PMS5003 split frame and TFmini-S checksum recovery");
+
+    let temp = max31855::decode([0x01, 0x90, 0xff, 0xf0]).unwrap();
+    assert_eq!(
+        (temp.thermocouple_quarters, temp.junction_sixteenths),
+        (100, -1)
+    );
+    log_info!("PASS MAX31855 sample decoding");
+}
+
 fn main() {
     unsafe { kernel::watchdog::arm() };
     Task::new("s2-test", run)
@@ -185,6 +221,7 @@ fn run() {
     }
     assert_eq!(rx, pattern);
     log_info!("PASS UART1 internal loopback");
+    check_sensors(&port);
     let mut pwm = unsafe { esp32s2_io::pwm::Pwm::start(1000).unwrap() };
     for duty in [256, 768, 0] {
         pwm.set(duty).unwrap();

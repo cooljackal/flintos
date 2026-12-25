@@ -32,6 +32,11 @@ pins free. A panic or watchdog test intentionally resets the board.
 | `panic-test` | Retained panic record after watchdog recovery | Reflash the default image to exit the reset loop |
 | `usb-test` | Disconnected endpoint configuration, stall and clear, 32 cancellation cycles with both TX FIFOs reclaimed, RX arming and serial service startup | Native USB D−/D+ on GPIO19/20. Host enumeration and CDC echo remain unverified. UART0 stays on the bridge |
 
+The default test sends synthetic PMS5003 and TFmini-S packets through UART1
+at 115200 baud. It checks split reads and recovery after a bad checksum.
+It also decodes a fixed MAX31855 sample. No physical sensors are connected.
+The PMS5003 normally uses 9600 baud.
+
 The standalone `uartecho` example uses UART1 internal loopback. Both `pwm`
 and `spitxrx` drive GPIO1. Leave that pad unconnected before flashing either
 example. PWM uses ten-bit resolution and SPI2 keeps its clock internal.

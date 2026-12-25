@@ -120,6 +120,9 @@ Drivers live in [drivers/logical](drivers/logical/). 🧪 means host tests only.
 | WS2812 / SK6812 | Addressable RGB LEDs | ✅ Atom boards |
 | BMI270 | Motion sensor identification | 🧪 Host |
 | BME280 | Temperature, humidity and pressure | 🧪 Host |
+| MAX31855 | SPI thermocouple converter | Host mock and S2 sample decoding |
+| PMS5003 | UART particulate matter sensor | S2 UART loopback |
+| TFmini-S | UART laser rangefinder | S2 UART loopback |
 | SSD1306 | 128×64 monochrome OLED | 🧪 Host |
 
 ### Logical drivers

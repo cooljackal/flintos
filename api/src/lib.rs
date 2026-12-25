@@ -74,6 +74,7 @@ pub use hal::testing;
 /// drivers depend only on `api`. A UART is a stream, not a `Bus` — see
 /// `hal::stream`.
 pub use hal::stream;
+pub mod frames;
 pub use hal::stream::{ByteStream, StreamErrors};
 
 /// USB packet-controller contract for portable device/class transports.

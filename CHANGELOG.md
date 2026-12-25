@@ -21,6 +21,11 @@ A kernel that provides a different one refuses to build and points here.
 
 ### Added
 
+- **Sensor drivers**. Read thermocouples over SPI with `max31855` and
+  particulate or distance samples over UART with `pms5003` and `tfmini-s`.
+  The new `api::frames::Frames` reader handles partial UART packets and
+  searches for the next valid frame after corrupt input.
+
 - **ESP32-S2**. Build the UART0 hello example with
   `make build APP=hello BOARD=board-esp32s2`. This single-core LX7 target
   shares the Xtensa context layout and uses interrupt masking for atomics.

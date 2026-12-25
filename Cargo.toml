@@ -103,8 +103,11 @@ members = [
     "drivers/logical/bmi270",
     "drivers/logical/ft6336u",
     "drivers/logical/ili9342c",
+    "drivers/logical/max31855",
     "drivers/logical/mpu6886",
+    "drivers/logical/pms5003",
     "drivers/logical/ssd1306",
+    "drivers/logical/tfmini-s",
     "drivers/logical/ws2812",
 
     # Portable libraries. Not drivers: they touch no register, name no part

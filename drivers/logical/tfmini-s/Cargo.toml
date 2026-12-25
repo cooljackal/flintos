@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "tfmini-s"
+publish = false
+version.workspace = true
+edition.workspace = true
+description = "UART laser rangefinder"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+api = { path = "../../../api" }
