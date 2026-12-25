@@ -22,32 +22,23 @@ struct MutexEntry {
     waiter_count: u32,
 }
 
-/// The mutex table.
-///
-/// Still a `static mut`, and safe, for a reason worth stating rather than
-/// leaving to be re-derived: **every access is already inside
-/// `scheduler::with`**. `lock` and `unlock` open with it and the helpers take
-/// `&mut Scheduler`, which cannot be produced without it. The scheduler
-/// `Spinlock` excludes the other core, so this table inherits that.
-///
-/// It is protected by convention rather than by type, and the convention is
-/// one line from being broken: a new entry point that touches `table()`
-/// without taking the scheduler lock reintroduces the race. If that happens,
-/// give this its own `Spinlock` nested under the scheduler, as `queue` and
-/// `timer` now have.
-static mut MUTEXES: [MutexEntry; MAX_MUTEXES] = [MutexEntry {
-    addr: 0,
-    owner: NO_TASK,
-    waiters: [NO_TASK; MAX_WAITERS],
-    waiter_count: 0,
-}; MAX_MUTEXES];
+// Always take the scheduler first. Helpers borrow this one guard for the
+// whole operation, including transitive boosts and ownership handoff.
+type Table = [MutexEntry; MAX_MUTEXES];
+static MUTEXES: crate::smp::Spinlock<Table> = crate::smp::Spinlock::new(
+    [MutexEntry {
+        addr: 0,
+        owner: NO_TASK,
+        waiters: [NO_TASK; MAX_WAITERS],
+        waiter_count: 0,
+    }; MAX_MUTEXES],
+);
 
-fn table() -> &'static mut [MutexEntry; MAX_MUTEXES] {
-    unsafe { &mut *core::ptr::addr_of_mut!(MUTEXES) }
+fn with_table<R>(f: impl FnOnce(&mut scheduler::Scheduler, &mut Table) -> R) -> R {
+    scheduler::with(|sched| MUTEXES.with(|t| f(sched, t)))
 }
 
-fn find_or_create(addr: usize) -> Option<usize> {
-    let t = table();
+fn find_or_create(t: &mut Table, addr: usize) -> Option<usize> {
     for (i, entry) in t.iter().enumerate() {
         if entry.addr == addr {
             return Some(i);
@@ -94,7 +85,7 @@ fn log_error(args: core::fmt::Arguments<'_>) {
 /// falling through to the "held" branch and enqueuing the owner as its own
 /// waiter — deadlocked the task forever with no diagnostic at all.
 pub fn lock(addr: usize) -> bool {
-    let outcome = scheduler::with(|sched| {
+    let outcome = with_table(|sched, t| {
         if crate::interrupt::in_interrupt() {
             log_error(format_args!(
                 "mutex::lock called from interrupt context (addr={:#x})",
@@ -103,7 +94,7 @@ pub fn lock(addr: usize) -> bool {
             return LockOutcome::Failed;
         }
         let cur = sched.current();
-        let idx = match find_or_create(addr) {
+        let idx = match find_or_create(t, addr) {
             Some(i) => i,
             None => {
                 // Item 12: table exhaustion must be observable, not a silent
@@ -115,7 +106,6 @@ pub fn lock(addr: usize) -> bool {
                 return LockOutcome::Failed;
             }
         };
-        let t = table();
         if t[idx].owner == NO_TASK {
             t[idx].owner = cur;
             return LockOutcome::Acquired;
@@ -145,7 +135,7 @@ pub fn lock(addr: usize) -> bool {
         let cur_prio = sched.tasks[cur as usize]
             .as_ref()
             .map_or(scheduler::IDLE_PRIORITY, |x| x.priority);
-        boost_chain(sched, owner, cur_prio);
+        boost_chain(sched, t, owner, cur_prio);
         let wc = t[idx].waiter_count as usize;
         t[idx].waiters[wc] = cur;
         t[idx].waiter_count += 1;
@@ -173,13 +163,12 @@ pub fn lock(addr: usize) -> bool {
 /// mutex it never held, corrupting whichever task's critical section was
 /// actually relying on holding it.
 pub fn unlock(addr: usize) {
-    let switched = scheduler::with(|sched| {
-        let idx = match table().iter().position(|e| e.addr == addr) {
+    let switched = with_table(|sched, t| {
+        let idx = match t.iter().position(|e| e.addr == addr) {
             Some(i) => i,
             None => return false,
         };
         let cur = sched.current();
-        let t = table();
         if t[idx].owner == NO_TASK {
             log_error(format_args!(
                 "mutex::unlock: task {} unlocked a mutex that is not held (addr={:#x})",
@@ -210,7 +199,7 @@ pub fn unlock(addr: usize) {
 
         if t[idx].waiter_count > 0 {
             // Pop the highest-priority waiter (FIFO among equal priorities).
-            let next = pop_best_waiter(sched, idx);
+            let next = pop_best_waiter(sched, t, idx);
             t[idx].owner = next;
             sched.unblock(next);
         } else {
@@ -219,7 +208,7 @@ pub fn unlock(addr: usize) {
         }
 
         // Drop boosts this owner received from the mutex(es) it no longer needs.
-        recompute_owner_priority(sched, prev_owner);
+        recompute_owner_priority(sched, t, prev_owner);
         true
     });
     if switched {
@@ -241,7 +230,7 @@ pub fn unlock(addr: usize) {
 /// The walk is bounded by the table size. A cycle in the chain means the tasks
 /// have deadlocked on each other, and this is not the place to discover that —
 /// but it is a place that would otherwise spin forever, so it stops.
-fn boost_chain(sched: &mut scheduler::Scheduler, owner: u32, target: u8) {
+fn boost_chain(sched: &mut scheduler::Scheduler, t: &Table, owner: u32, target: u8) {
     let mut id = owner;
     for _ in 0..MAX_MUTEXES {
         sched.boost_priority(id, target);
@@ -252,7 +241,7 @@ fn boost_chain(sched: &mut scheduler::Scheduler, owner: u32, target: u8) {
             None => return,
         };
         let Some(addr) = waiting_on else { return };
-        let next = match table().iter().find(|e| e.addr == addr) {
+        let next = match t.iter().find(|e| e.addr == addr) {
             Some(e) if e.owner != NO_TASK => e.owner,
             _ => return,
         };
@@ -265,8 +254,7 @@ fn boost_chain(sched: &mut scheduler::Scheduler, owner: u32, target: u8) {
 
 /// Remove and return the highest-priority (lowest numeric) waiter of mutex
 /// `idx`, preserving FIFO order for the rest.
-fn pop_best_waiter(sched: &mut scheduler::Scheduler, idx: usize) -> u32 {
-    let t = table();
+fn pop_best_waiter(sched: &mut scheduler::Scheduler, t: &mut Table, idx: usize) -> u32 {
     let count = t[idx].waiter_count as usize;
     let mut best = 0usize;
     let mut best_prio = u8::MAX;
@@ -290,10 +278,9 @@ fn pop_best_waiter(sched: &mut scheduler::Scheduler, idx: usize) -> u32 {
 
 /// Recompute `owner`'s effective priority as the strongest of its base priority
 /// and the highest-priority waiter across every mutex it still holds.
-fn recompute_owner_priority(sched: &mut scheduler::Scheduler, owner: u32) {
+fn recompute_owner_priority(sched: &mut scheduler::Scheduler, t: &Table, owner: u32) {
     let base = sched.base_priority(owner);
     let mut effective = base;
-    let t = table();
     for e in t.iter() {
         if e.addr != 0 && e.owner == owner {
             for i in 0..e.waiter_count as usize {
@@ -313,12 +300,14 @@ fn recompute_owner_priority(sched: &mut scheduler::Scheduler, owner: u32) {
 /// Clear the table between host tests. See `crate::testsupport`.
 #[cfg(test)]
 pub(crate) fn reset_for_test() {
-    for e in table().iter_mut() {
-        e.addr = 0;
-        e.owner = NO_TASK;
-        e.waiter_count = 0;
-        e.waiters = [NO_TASK; MAX_WAITERS];
-    }
+    MUTEXES.with(|t| {
+        for e in t.iter_mut() {
+            e.addr = 0;
+            e.owner = NO_TASK;
+            e.waiter_count = 0;
+            e.waiters = [NO_TASK; MAX_WAITERS];
+        }
+    });
 }
 
 #[cfg(test)]

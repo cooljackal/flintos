@@ -25,10 +25,11 @@ const M3: usize = 0x3000;
 
 /// Current owner of `addr`, or `None` if the slot is free.
 fn owner_of(addr: usize) -> Option<u32> {
-    table()
-        .iter()
-        .find(|e| e.addr == addr && e.owner != NO_TASK)
-        .map(|e| e.owner)
+    MUTEXES.with(|t| {
+        t.iter()
+            .find(|e| e.addr == addr && e.owner != NO_TASK)
+            .map(|e| e.owner)
+    })
 }
 
 #[test]
@@ -227,7 +228,10 @@ fn a_cycle_in_the_chain_terminates() {
     ts::run(high);
     lock(M1);
 
-    assert!(ts::prio_of(a) <= 30, "boost applied without looping forever");
+    assert!(
+        ts::prio_of(a) <= 30,
+        "boost applied without looping forever"
+    );
 }
 
 #[test]
@@ -274,7 +278,11 @@ fn a_full_waiter_list_leaves_no_phantom_boost() {
         before,
         "a rejected waiter must not leave the owner permanently boosted"
     );
-    assert_eq!(ts::state_of(overflow), TaskState::Running, "and stays runnable");
+    assert_eq!(
+        ts::state_of(overflow),
+        TaskState::Running,
+        "and stays runnable"
+    );
 }
 
 #[test]
@@ -294,4 +302,31 @@ fn the_ready_mask_survives_a_whole_inversion_cycle() {
     ts::run(low);
     unlock(M1); // high wakes at 5, low drops 5 -> 40
     ts::assert_ready_mask_consistent();
+}
+
+// Run under Miri as well: the old handoff reborrowed the global table
+// while the outer lock operation still had a mutable reference to it.
+#[test]
+fn chained_boost_and_two_handoffs_share_one_table_borrow() {
+    let _k = ts::lock();
+    let low = ts::task(40);
+    let mid = ts::task(20);
+    let high = ts::task(5);
+    ts::run(low);
+    assert!(lock(M1));
+    ts::run(mid);
+    assert!(lock(M2));
+    assert!(lock(M1));
+    ts::run(high);
+    assert!(lock(M2));
+    assert_eq!(ts::prio_of(low), 5);
+    ts::run(low);
+    unlock(M1);
+    assert_eq!(owner_of(M1), Some(mid));
+    ts::run(mid);
+    unlock(M1);
+    unlock(M2);
+    assert_eq!(owner_of(M2), Some(high));
+    assert_eq!(ts::prio_of(mid), 20);
+    assert_eq!(ts::prio_of(low), 40);
 }
