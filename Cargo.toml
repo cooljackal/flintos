@@ -44,6 +44,8 @@ members = [
     "arch/xtensa",
     "arch/armv6m",
     "soc/esp32",
+    "soc/esp32s2",
+    "drivers/physical/esp32s2/uart",
     "soc/rp2040",
     "kernel",
     "board",

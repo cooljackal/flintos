@@ -26,6 +26,7 @@ const ASM_SOURCES: &[&str] = &[
 ];
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(esp32s2)");
     let target = env::var("TARGET").unwrap_or_default();
 
     println!("cargo:rerun-if-changed=build.rs");
@@ -47,11 +48,20 @@ fn main() {
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR not set"));
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
 
-    let gcc = env::var("XTENSA_GCC").unwrap_or_else(|_| "xtensa-esp32-elf-gcc".to_string());
-    let ar = env::var("XTENSA_AR").unwrap_or_else(|_| "xtensa-esp32-elf-ar".to_string());
+    let s2 = target == "xtensa-esp32s2-none-elf";
+    println!("cargo:rerun-if-env-changed=XTENSA_AR");
+    if s2 {
+        println!("cargo:rustc-cfg=esp32s2");
+    }
+    let prefix = if s2 { "xtensa-esp32s2-elf" } else { "xtensa-esp32-elf" };
+    let gcc = env::var("XTENSA_GCC").unwrap_or_else(|_| format!("{prefix}-gcc"));
+    let ar = env::var("XTENSA_AR").unwrap_or_else(|_| format!("{prefix}-ar"));
 
     let mut objects = Vec::new();
     for src in ASM_SOURCES {
+        if s2 && src.ends_with("appcpu.S") {
+            continue;
+        }
         let src_path = manifest_dir.join(src);
         let stem = Path::new(src)
             .file_stem()
@@ -61,6 +71,7 @@ fn main() {
 
         let status = Command::new(&gcc)
             .arg("-c")
+            .arg(if s2 { "-DFLINT_S2" } else { "-DFLINT_ESP32" })
             // Match the code model the Rust side is built with, so the
             // assembler sizes call and literal relocations the same way.
             .arg("-mlongcalls")

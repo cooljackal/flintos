@@ -7,8 +7,11 @@
 //! lets us report faults and boot markers even before — or instead of — our own
 //! UART init, so an early-boot crash is no longer a silent hang.
 
+#[cfg(feature = "soc-esp32s2")]
+const UART0_FIFO: *mut u32 = 0x3f400000 as *mut u32;
+#[cfg(not(feature = "soc-esp32s2"))]
 const UART0_FIFO: *mut u32 = 0x3FF4_0000 as *mut u32;
-const UART0_STATUS: *const u32 = 0x3FF4_001C as *const u32;
+const UART0_STATUS: *const u32 = UART0_FIFO.wrapping_add(7);
 
 #[inline]
 unsafe fn raw_putc(b: u8) {

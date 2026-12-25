@@ -26,13 +26,13 @@
 //! *logic*: state machines, bounds, exhaustion, arithmetic. Read a green host
 //! run as "the logic is consistent", never as "the kernel works".
 
-#[cfg(all(target_os = "none", feature = "arch-armv6m"))]
+#[cfg(all(target_os = "none", any(feature = "arch-armv6m", feature = "soc-esp32s2")))]
 struct SelectedCriticalSection;
 
-#[cfg(all(target_os = "none", feature = "arch-armv6m"))]
+#[cfg(all(target_os = "none", any(feature = "arch-armv6m", feature = "soc-esp32s2")))]
 critical_section::set_impl!(SelectedCriticalSection);
 
-#[cfg(all(target_os = "none", feature = "arch-armv6m"))]
+#[cfg(all(target_os = "none", any(feature = "arch-armv6m", feature = "soc-esp32s2")))]
 unsafe impl critical_section::Impl for SelectedCriticalSection {
     unsafe fn acquire() -> critical_section::RawRestoreState {
         unsafe { cs_enter() }

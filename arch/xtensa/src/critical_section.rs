@@ -4,13 +4,16 @@
 //!
 //! Masks interrupts up to `CRITICAL_SECTION_PRIORITY` by raising `PS.INTLEVEL`
 //! via `rsil`, and restores the previous `PS` when the token is dropped. This
-//! does **not** mask debug/NMI level interrupts, preserving real-time response
-//! for the highest-priority events.
+//! also protects the S2 atomic fallback, including operations in trap context.
 
 use hal::critical_section::{CriticalSection, CriticalSectionToken};
 
 /// Interrupt level masked inside a critical section. Level-1 application and
-/// driver interrupts (incl. the timer tick) are masked; higher levels are not.
+/// driver interrupts are masked on LX6. S2 masks all maskable levels.
+// A nested S2 atomic operation must not undo the trap handler's level 3 mask.
+#[cfg(esp32s2)]
+pub const CRITICAL_SECTION_PRIORITY: u32 = 15;
+#[cfg(not(esp32s2))]
 pub const CRITICAL_SECTION_PRIORITY: u32 = 1;
 
 /// The Xtensa critical section.

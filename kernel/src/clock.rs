@@ -41,6 +41,8 @@ pub struct Clock;
 
 impl MonotonicClock for Clock {
     unsafe fn init() -> bool {
+        #[cfg(all(target_os = "none", feature = "soc-esp32s2"))]
+        { unsafe { soc_esp32s2::init_clock() }; true }
         #[cfg(all(target_os = "none", feature = "soc-esp32"))]
         {
             esp32::init()
@@ -55,7 +57,7 @@ impl MonotonicClock for Clock {
         }
         #[cfg(not(all(
             target_os = "none",
-            any(feature = "soc-esp32", feature = "soc-rp2040")
+            any(feature = "soc-esp32", feature = "soc-rp2040", feature = "soc-esp32s2")
         )))]
         {
             false
@@ -63,6 +65,8 @@ impl MonotonicClock for Clock {
     }
 
     fn now_us() -> Option<u64> {
+        #[cfg(all(target_os = "none", feature = "soc-esp32s2"))]
+        { Some(soc_esp32s2::micros()) }
         #[cfg(all(target_os = "none", feature = "soc-esp32"))]
         {
             Some(esp32::now_us())
@@ -75,7 +79,7 @@ impl MonotonicClock for Clock {
         }
         #[cfg(not(all(
             target_os = "none",
-            any(feature = "soc-esp32", feature = "soc-rp2040")
+            any(feature = "soc-esp32", feature = "soc-rp2040", feature = "soc-esp32s2")
         )))]
         {
             None

@@ -4,10 +4,15 @@
 
 use hal::smp::{CoreId, MultiCore};
 
-/// The ESP32's two LX6 cores.
+/// Xtensa core identity and scheduling signals.
 pub struct XtensaSmp;
 
 impl MultiCore for XtensaSmp {
+    #[cfg(esp32s2)]
+    fn current_core() -> CoreId {
+        CoreId(0)
+    }
+
     /// Read `PRID` and take bit 13.
     ///
     /// The full `PRID` values are 0xCDCD on PRO and 0xABAB on APP, and it is
@@ -17,6 +22,7 @@ impl MultiCore for XtensaSmp {
     /// identity. Two instructions, no branch, which is what lets this sit at
     /// the top of a lock acquisition.
     #[inline(always)]
+    #[cfg(not(esp32s2))]
     fn current_core() -> CoreId {
         let id: u32;
         unsafe {
@@ -31,7 +37,16 @@ impl MultiCore for XtensaSmp {
     }
 
     fn cores() -> u8 {
-        2
+        if cfg!(esp32s2) {
+            1
+        } else {
+            2
+        }
+    }
+
+    #[cfg(esp32s2)]
+    fn request_reschedule(_: CoreId) -> bool {
+        false
     }
 
     /// Interrupt `core` through the kernel's cross-core reschedule channel.
@@ -40,6 +55,7 @@ impl MultiCore for XtensaSmp {
     /// interrupt plumbing, neither of which this `hal`-only crate may name, so
     /// it is implemented in `kernel::xtensa` behind this hook — the same split
     /// the RP2040 uses for `_flint_armv6m_request_reschedule`.
+    #[cfg(not(esp32s2))]
     fn request_reschedule(core: CoreId) -> bool {
         extern "C" {
             fn _flint_xtensa_request_reschedule(core: u32) -> bool;

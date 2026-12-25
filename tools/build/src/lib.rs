@@ -58,6 +58,12 @@ pub fn link() {
             println!("cargo:rerun-if-changed={}", script.display());
             return;
         }
+        Ok("xtensa") if std::env::var("TARGET").as_deref() == Ok("xtensa-esp32s2-none-elf") => {
+            let script = find_script("arch/xtensa/esp32s2.ld").expect("S2 linker script");
+            println!("cargo:rustc-link-arg=-T{}", script.display());
+            println!("cargo:rerun-if-changed={}", script.display());
+            return;
+        }
         Ok("xtensa") => {}
         _ => return,
     }

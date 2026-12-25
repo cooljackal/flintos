@@ -250,6 +250,11 @@ COMMA          := ,
 # whatever the app still owns (self-test, blobs, watchdog-test-*, radio-bt) or a
 # further kernel feature (`kernel/radio-ble`).
 APP_FEATURES   := kernel/$(BOARD),kernel/$(DEBUG)$(if $(EXTRA_FEATURES),$(COMMA)$(EXTRA_FEATURES))
+ifeq ($(BOARD),board-esp32s2)
+XTENSA_TARGET := xtensa-esp32s2-none-elf
+ESPFLASH_CHIP := esp32s2
+LD_SCRIPT := arch/xtensa/esp32s2.ld
+endif
 RP2040_BOARDS  := board-wio-rp2040-mini board-raspberry-pi-pico board-pico-ext-led
 RP2040_BOARD_NAME := $(patsubst board-%,%,$(BOARD))
 ifneq ($(filter $(BOARD),$(RP2040_BOARDS)),)
@@ -563,6 +568,8 @@ RP2040_APPS         := blinky blinky-timer
 
 .PHONY: check-all
 check-all: ## Full check including Xtensa and ARM architectures
+	$(CARGO) check --target xtensa-esp32s2-none-elf -Z build-std=core,compiler_builtins \
+		-p hello --no-default-features --features kernel/board-esp32s2,kernel/debug-level-1
 	$(CARGO) check --target $(XTENSA_TARGET) -Z build-std=core,compiler_builtins \
 		--workspace --exclude build --exclude size --exclude apidoc --exclude usb-control \
 		$(addprefix --exclude ,$(BOARD_SPECIFIC_APPS)) \
@@ -673,7 +680,7 @@ endif
 # every other manifest unchecked -- which is how a pin or a panel layout stays
 # wrong until someone flashes it.
 ARM_BOARDS := $(RP2040_BOARDS)
-BOARDS := board-esp32-wrover board-esp32-devkitc board-m5-atom-lite board-m5-atom-matrix board-m5-core2 $(ARM_BOARDS)
+BOARDS := board-esp32-wrover board-esp32-devkitc board-m5-atom-lite board-m5-atom-matrix board-m5-core2 board-esp32s2 $(ARM_BOARDS)
 
 .PHONY: test-boards
 test-boards: ## Run each board manifest's invariant tests, one board at a time

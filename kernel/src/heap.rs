@@ -157,6 +157,12 @@ pub unsafe fn init(free_from: u32) -> usize {
         taken
     });
 
+    #[cfg(all(target_os = "none", feature = "soc-esp32s2"))]
+    return POOL.with(|pool| {
+        let len = 0x3ffe0000u32.saturating_sub(free_from);
+        if len == 0 { 0 } else { unsafe { pool.add_region(free_from as *mut u8, len as usize) } }
+    });
+
     #[cfg(all(target_os = "none", feature = "soc-rp2040"))]
     return POOL.with(|pool| match rp2040_heap_region(free_from) {
         Some((start, len)) => unsafe { pool.add_region(start as *mut u8, len) },

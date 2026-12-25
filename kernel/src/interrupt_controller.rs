@@ -17,19 +17,25 @@ pub(crate) trait InterruptController {
     unsafe fn set_enabled(mask: u32);
 }
 
-#[cfg(all(target_os = "none", feature = "soc-esp32"))]
+#[cfg(all(target_os = "none", feature = "arch-xtensa"))]
 pub(crate) struct Selected;
 
-#[cfg(all(target_os = "none", feature = "soc-esp32"))]
+#[cfg(all(target_os = "none", feature = "arch-xtensa"))]
 impl InterruptController for Selected {
     unsafe fn route(source: u8, cpu_int: u8) -> bool {
+        #[cfg(feature = "soc-esp32s2")]
+        unsafe { soc_esp32s2::intr_map::route(source, cpu_int) }
+        #[cfg(feature = "soc-esp32")]
         unsafe { soc_esp32::intr_map::route(source, cpu_int).is_ok() }
     }
 
     fn usable(cpu_int: u8) -> bool {
         // Exactly `intr_map::USABLE`: the test there pins the set to the inputs
         // this predicate reports true for.
-        soc_esp32::intr_map::can_serve_peripheral(cpu_int)
+        #[cfg(feature = "soc-esp32s2")]
+        { soc_esp32s2::intr_map::can_serve_peripheral(cpu_int) }
+        #[cfg(feature = "soc-esp32")]
+        { soc_esp32::intr_map::can_serve_peripheral(cpu_int) }
     }
 
     unsafe fn clear_pending(mask: u32) {

@@ -36,6 +36,20 @@ call_start_cpu0:
     // Each watchdog requires writing its unlock key to WPROTECT before the
     // config register accepts a write. Without this the chip resets in ~1s.
 
+#ifdef FLINT_S2
+    // ESP-IDF esp32s2 soc.h, timer_group_reg.h and rtc_cntl_reg.h.
+    movi a2, 0x3f41f000
+    movi a3, 0x50D83AA1
+    movi a4, 0
+    s32i a3, a2, 0x64
+    s32i a4, a2, 0x48
+    movi a2, 0x3f420000
+    s32i a3, a2, 0x64
+    s32i a4, a2, 0x48
+    movi a2, 0x3f408000
+    s32i a3, a2, 0xac
+    s32i a4, a2, 0x94
+#else
     // TIMG0 WDT: WPROTECT=0x3FF5F064 (key 0x50D83AA1), CONFIG0=0x3FF5F048
     movi a2, 0x3FF5F064
     movi a3, 0x50D83AA1
@@ -60,6 +74,7 @@ call_start_cpu0:
     movi a3, 0
     s32i a3, a2, 0           // clear RTC WDT CONFIG0
 
+#endif
     // ── Zero the BSS section ─────────────────────────────────────────────
     // (.data is loaded into DRAM by the ESP-IDF bootloader; only BSS, which is
     //  NOLOAD, must be cleared here.)

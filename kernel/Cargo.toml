@@ -12,6 +12,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+soc-esp32s2 = { path = "../soc/esp32s2", optional = true }
 hal = { path = "../hal" }
 api = { path = "../api" }
 critical-section = { version = "=1.2.0", features = ["restore-state-u32"] }
@@ -92,6 +93,8 @@ esp32-crypto = { path = "../drivers/physical/esp32/crypto", optional = true }
 crypto = { path = "../lib/crypto", optional = true }
 
 [features]
+soc-esp32s2 = ["dep:board", "dep:soc-esp32s2"]
+board-esp32s2 = ["arch-xtensa", "soc-esp32s2", "board/board-esp32s2"]
 # Board selection forwards straight through to `board` (see board/src/lib.rs
 # for the "exactly one" enforcement). This is the crate users actually build,
 # so board selection happens here:

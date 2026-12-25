@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+#ifdef FLINT_S2
+#define UART_FIFO 0x3f400000
+#else
+#define UART_FIFO 0x3ff40000
+#endif
+
 
 // Xtensa LX6 Relocatable Exception Vector Table (ESP32)
 //
@@ -26,10 +32,10 @@
 // entered via ENTRY(_start). Offset 0x0 is WindowOverflow4.
 
 // Raw UART0 output helpers for the double-exception dump. UART0 TX FIFO is at
-// 0x3FF40000; no FIFO-space check, because by this point the system is dead and
+// UART_FIFO; no FIFO-space check, because by this point the system is dead and
 // a dropped character costs less than a hang in the fault handler.
 .macro DBL_CH c
-    movi a2, 0x3FF40000
+    movi a2, UART_FIFO
     movi a5, \c
     s32i a5, a2, 0
 .endm
@@ -44,7 +50,7 @@
     addi a5, a5, 48             // '0'
     j    92f
 91: addi a5, a5, 87             // 'a' - 10
-92: movi a2, 0x3FF40000
+92: movi a2, UART_FIFO
     s32i a5, a2, 0
     slli a3, a3, 4
     addi a4, a4, -1
@@ -287,6 +293,14 @@ _flint_trap_entry:
     s32i a2,  a3, 0x04          // ps
     rsr.sar    a2
     s32i a2,  a3, 0x08
+#ifdef FLINT_S2
+    // LX7 S2 has neither loops nor SCOMPARE1. Initialize reserved slots
+    // because Rust copies the entire common trap frame.
+    movi a2, 0
+    s32i a2, a3, 0x0C
+    s32i a2, a3, 0x10
+    s32i a2, a3, 0x14
+#else
     rsr.lbeg   a2
     s32i a2,  a3, 0x0C
     rsr.lend   a2
@@ -298,6 +312,7 @@ _flint_trap_entry:
     // interrupted loop then spins against the wrong value forever. NuttX and
     // Zephyr both save it here; see `arch_xtensa::TaskContext::scompare1`.
     rsr.scompare1 a2
+#endif
     s32i a2,  a3, 0x60
 
     // ── Leave exception mode ──────────────────────────────────────────────
@@ -391,6 +406,7 @@ _flint_trap_entry:
 
     l32i a2, a1, 0x08
     wsr.sar a2
+#ifndef FLINT_S2
     l32i a2, a1, 0x0C
     wsr.lbeg a2
     l32i a2, a1, 0x10
@@ -399,6 +415,7 @@ _flint_trap_entry:
     wsr.lcount a2
     l32i a2, a1, 0x60
     wsr.scompare1 a2
+#endif
     l32i a2, a1, 0x00
     wsr.epc1 a2
     rsync
@@ -490,7 +507,7 @@ _double_exception:
 .align 4
 .global _flint_unhandled
 _flint_unhandled:
-    movi a2, 0x3FF40000
+    movi a2, UART_FIFO
     movi a3, 0x55           // 'U'
     s32i a3, a2, 0
     movi a3, 0x4E           // 'N'

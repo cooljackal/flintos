@@ -47,7 +47,9 @@
 
 #![no_std]
 
+#[cfg(not(feature = "board-esp32s2"))]
 mod nvs;
+#[cfg(not(feature = "board-esp32s2"))]
 pub use nvs::{nvs_flash, NvsFlash};
 mod usb;
 pub use usb::{usb_init, usb_reset};
@@ -113,7 +115,7 @@ mod esp32_wroom_common;
 // `board-m5-atom` is excluded here because it has its own message below, and
 // two compile errors for one mistake buries the one that says what to do.
 #[cfg(all(
-    not(any(feature = "esp32-drivers", feature = "rp2040-drivers")),
+    not(any(feature = "esp32-drivers", feature = "rp2040-drivers", feature = "board-esp32s2")),
     not(feature = "board-m5-atom")
 ))]
 compile_error!(
@@ -140,7 +142,13 @@ compile_error!(
 // `new-board:selected` marker is a stable anchor: `make new-board` inserts a
 // scaffolded board's `+ cfg!(...)` term on the line just above it. The `;` is on
 // its own line so the last real term needs no special-casing.
-const SELECTED: usize = cfg!(feature = "board-esp32-wrover") as usize
+#[cfg(feature = "board-esp32s2")]
+pub mod esp32s2;
+#[cfg(feature = "board-esp32s2")]
+pub use esp32s2::{self as active, console, console_init};
+
+const SELECTED: usize = cfg!(feature = "board-esp32s2") as usize
+    + cfg!(feature = "board-esp32-wrover") as usize
     + cfg!(feature = "board-esp32-devkitc") as usize
     + cfg!(feature = "board-m5-atom-lite") as usize
     + cfg!(feature = "board-m5-atom-matrix") as usize
@@ -361,8 +369,8 @@ pub struct Board {
 }
 
 /// The active board, as one value. Re-exported from the selected board module.
-/// Every board selects one of the two driver bundles, so this is "any board".
-#[cfg(any(feature = "esp32-drivers", feature = "rp2040-drivers"))]
+/// Each board selects its own set of drivers.
+#[cfg(any(feature = "esp32-drivers", feature = "rp2040-drivers", feature = "board-esp32s2"))]
 pub use active::BOARD;
 
 // ── Device accessors ─────────────────────────────────────────────────────────
@@ -990,7 +998,9 @@ mod tests {
     // family, so it is picked by which soc crate this board pulls in.
     #[cfg(feature = "rp2040-drivers")]
     use soc_rp2040::Rp2040 as SelectedSoc;
-    #[cfg(not(feature = "rp2040-drivers"))]
+    #[cfg(feature = "board-esp32s2")]
+    use soc_esp32s2::Esp32s2 as SelectedSoc;
+    #[cfg(feature = "esp32-drivers")]
     use soc_esp32::Esp32 as SelectedSoc;
 
     const PERIPH_BASE_LOW: u32 = SelectedSoc::PERIPHERAL_WINDOW.0;

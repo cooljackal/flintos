@@ -110,7 +110,7 @@ static mut HANDLERS: [Option<Handler>; MAX_HANDLERS] = [None; MAX_HANDLERS];
 /// `opt-level = 1` across a crate boundary the call is real. A flash-resident
 /// copy of even this much is a core that stops fetching.
 #[inline(never)]
-#[cfg_attr(feature = "soc-esp32", link_section = ".iram1.intr")]
+#[cfg_attr(feature = "arch-xtensa", link_section = ".iram1.intr")]
 fn handlers() -> &'static mut [Option<Handler>; MAX_HANDLERS] {
     unsafe { &mut *core::ptr::addr_of_mut!(HANDLERS) }
 }
@@ -420,7 +420,7 @@ pub fn cache_is_off() -> bool {
 /// inventing a stand-in keeps the host suite honest about what it covers --
 /// which for this path is nothing, and the on-target
 /// `an_erase_does_not_stop_an_iram_safe_interrupt` is why.
-#[cfg(all(target_os = "none", feature = "soc-esp32"))]
+#[cfg(all(target_os = "none", feature = "arch-xtensa"))]
 #[inline(never)]
 #[link_section = ".iram1.intr"]
 pub unsafe fn dispatch_while_cache_off() {
@@ -449,7 +449,7 @@ pub unsafe fn dispatch_while_cache_off() {
 /// masked until it is, and a driver whose interrupt never fires again looks
 /// like a dead peripheral rather than a missing call.
 #[inline(never)]
-#[cfg_attr(feature = "soc-esp32", link_section = ".iram1.intr")]
+#[cfg_attr(feature = "arch-xtensa", link_section = ".iram1.intr")]
 pub unsafe fn mask_non_iram_safe() -> u32 {
     let previous = unsafe { Controller::enabled() };
     let mut keep = 0u32;
@@ -473,7 +473,7 @@ pub unsafe fn mask_non_iram_safe() -> u32 {
 /// # Safety
 /// `previous` must be the value that call returned, on this core.
 #[inline(never)]
-#[cfg_attr(feature = "soc-esp32", link_section = ".iram1.intr")]
+#[cfg_attr(feature = "arch-xtensa", link_section = ".iram1.intr")]
 pub unsafe fn restore_mask(previous: u32) {
     // First, so the trap handler is back on its ordinary path before the
     // interrupts that path serves are re-enabled.

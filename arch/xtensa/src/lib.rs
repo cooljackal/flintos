@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Xtensa LX6 architecture support for ESP32.
+//! Xtensa support for ESP32 and ESP32-S2.
 //!
 //! Provides:
 //! - Exception vectors and context save/restore assembly
@@ -19,6 +19,7 @@
 // that the exception vectors are built from, so this crate could not be
 // compiled for its own target. See build.rs.
 
+#[cfg(not(esp32s2))]
 pub mod appcpu;
 pub mod context;
 pub mod critical_section;

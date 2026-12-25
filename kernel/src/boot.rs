@@ -120,7 +120,7 @@ pub extern "C" fn FlintMain() -> ! {
     // bounded by microseconds instead of a CPU-clock-dependent spin count. Done
     // here, after `clock::init` and before any driver runs, so the first poll
     // already sees a real clock rather than the spin-count fallback.
-    #[cfg(target_os = "none")]
+    #[cfg(feature = "soc-esp32")]
     soc_esp32::poll::set_clock(clock::now_us);
 
     let (cpu_hz, measured) = measure_cpu_hz();
@@ -143,7 +143,7 @@ pub extern "C" fn FlintMain() -> ! {
     //
     // Installed before any task runs, so no flash operation can happen with
     // the hook half-set.
-    #[cfg(target_os = "none")]
+    #[cfg(feature = "soc-esp32")]
     unsafe {
         esp32_flash::set_interrupt_hooks(
             crate::interrupt::mask_non_iram_safe,
@@ -156,7 +156,7 @@ pub extern "C" fn FlintMain() -> ! {
     // reserved first) and before the second core exists — so `request_switch_on`
     // can interrupt a peer core instead of waiting up to a tick for it to notice
     // the pending flag. A secondary core unmasks its own channel when it joins.
-    #[cfg(target_os = "none")]
+    #[cfg(feature = "soc-esp32")]
     crate::xtensa::setup_boot_core();
 
     // Step 3: install the idle task as TCB 0 and make it `current`. It runs on
@@ -215,7 +215,7 @@ pub extern "C" fn FlintMain() -> ! {
     // mid-computation. That is precisely the failure that cost this kernel its
     // longest bring-up bug -- a trap corrupting the interrupted task's register
     // windows -- and this is the regression test for it.
-    #[cfg(feature = "self-test")]
+    #[cfg(all(feature = "self-test", feature = "soc-esp32"))]
     crate::selftest::run();
 
     // Step 6: become the idle task.
@@ -320,9 +320,13 @@ fn report_clock() {
     debug::fault::raw_dec(Tick::cpu_hz());
     debug::fault::raw_print(
         if CPU_HZ_MEASURED.load(portable_atomic::Ordering::Relaxed) {
-            " (measured: CCOUNT timed against RTC slow clock)\r\n"
+            if cfg!(feature = "soc-esp32s2") {
+                " (measured: CCOUNT against TIMG0 APB timer)\r\n"
+            } else {
+                " (measured: CCOUNT timed against RTC slow clock)\r\n"
+            }
         } else {
-            " (ASSUMED -- RTC measurement failed or was implausible; \
+            " (ASSUMED -- clock measurement failed or was implausible; \
           falling back to the hardcoded constant, which may be WRONG)\r\n"
         },
     );
@@ -367,6 +371,7 @@ fn idle_loop() -> ! {
         // range. A task that never yields starves this loop, and the watchdog
         // it feeds is the only thing that notices -- the tick keeps running
         // throughout, so nothing else in the system sees a problem.
+        #[cfg(feature = "soc-esp32")]
         crate::watchdog::feed_from_idle();
 
         // Reap tasks that deleted themselves. Idle is the one context that is
@@ -410,7 +415,7 @@ fn idle_loop_entry() {
 ///
 /// # Safety
 /// Runs on a core that is not yet scheduling, with interrupts masked.
-#[cfg(target_os = "none")]
+#[cfg(feature = "soc-esp32")]
 pub unsafe fn join_scheduler() -> ! {
     extern "C" {
         static _vector_table_start: u32;

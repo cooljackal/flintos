@@ -43,6 +43,10 @@ rustflags = [
     "-C", "link-arg=-mtext-section-literals",
 ]
 
+[target.xtensa-esp32s2-none-elf]
+linker = "xtensa-esp32s2-elf-gcc"
+rustflags = ["-C", "link-arg=-nostartfiles", "-C", "link-arg=-mlongcalls"]
+
 [build]
 # Default target for development
 target = "xtensa-esp32-none-elf"

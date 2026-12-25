@@ -26,13 +26,14 @@ compile_error!("select exactly one kernel architecture: arch-xtensa or arch-armv
 
 #[cfg(any(
     all(feature = "soc-esp32", feature = "soc-rp2040"),
-    not(any(feature = "soc-esp32", feature = "soc-rp2040"))
+    all(feature = "soc-esp32s2", any(feature = "soc-esp32", feature = "soc-rp2040")),
+    not(any(feature = "soc-esp32", feature = "soc-rp2040", feature = "soc-esp32s2"))
 ))]
-compile_error!("select exactly one kernel SoC: soc-esp32 or soc-rp2040");
+compile_error!("select exactly one kernel SoC: soc-esp32, soc-esp32s2 or soc-rp2040");
 
 #[cfg(any(
     all(feature = "arch-xtensa", feature = "soc-rp2040"),
-    all(feature = "arch-armv6m", feature = "soc-esp32")
+    all(feature = "arch-armv6m", any(feature = "soc-esp32", feature = "soc-esp32s2"))
 ))]
 compile_error!("unsupported architecture/SoC pair");
 
@@ -46,6 +47,7 @@ pub mod dynobj;
 pub mod heap;
 pub mod interrupt;
 pub mod mutex;
+#[cfg(not(feature = "soc-esp32s2"))]
 pub mod nvs;
 #[cfg(feature = "soc-esp32")]
 pub mod radio;
@@ -58,12 +60,12 @@ pub mod radio;
 // Standing in for those is not stubbing a call, it is inventing a CPU, and a
 // test against an invented CPU tells you about the invention. They are covered
 // on real silicon by the on-target suite instead — see `make test-target`.
-#[cfg(all(target_os = "none", feature = "soc-esp32"))]
+#[cfg(all(target_os = "none", feature = "arch-xtensa"))]
 pub mod boot;
 #[cfg(feature = "soc-rp2040")]
 #[path = "boot_rp2040.rs"]
 pub mod boot;
-#[cfg(all(target_os = "none", feature = "soc-esp32"))]
+#[cfg(all(target_os = "none", feature = "arch-xtensa"))]
 pub mod switch;
 #[cfg(all(target_os = "none", feature = "soc-esp32"))]
 pub mod watchdog;
@@ -178,7 +180,7 @@ macro_rules! flint_app {
 // no upside. Only compiled for the bare-metal target, so host `cargo test` of
 // any crate that pulls this one in still links against std's.
 
-#[cfg(all(target_os = "none", feature = "soc-esp32", not(test)))]
+#[cfg(all(target_os = "none", feature = "arch-xtensa", not(test)))]
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
     // Pass the location through. For a `panic!` in application code the file
