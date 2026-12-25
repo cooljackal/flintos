@@ -168,23 +168,6 @@ fn run() {
         }
     }
 
-    // How was core 1 kept out of the way — the cooperative park, or a hardware
-    // stall? The two look identical from outside (flash works and core 1
-    // survives either way), so report which ran. The flash path now *always*
-    // stalls: the park handshake was found to corrupt a flash-resident core-1
-    // task at the first cross-core flash op and is disabled (#141), so `parks`
-    // is expected to be 0 and that is not an error. The real check — that core 1
-    // survived — is made in `round_trip` above.
-    {
-        use core::sync::atomic::Ordering;
-        let parks = esp32_flash::PARKS.load(Ordering::Relaxed);
-        if parks == 0 {
-            api::log_info!("core 1 was frozen by hardware stall (park disabled, #141)");
-        } else {
-            api::log_info!("core 1 parked by cooperative handshake {} times", parks);
-        }
-    }
-
     match outcome {
         Ok(()) => api::log_info!("PASS"),
         Err(e) => api::log_error!("FAIL: {}", e),
@@ -231,7 +214,7 @@ fn round_trip() -> Result<(), &'static str> {
     // stops moving, and either way the board otherwise looks fine.
     let before_core1 = CORE1_TICKS.load(core::sync::atomic::Ordering::Relaxed);
     if before_core1 == 0 {
-        api::log_error!("core 1 never started -- the cross-core path is untested");
+        return Err("core 1 never started");
     }
 
     // 3: erase.

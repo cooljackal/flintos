@@ -160,11 +160,6 @@ pub fn register(irq: u8, isr: fn()) -> bool {
 /// between the stall and the release. It is a real constraint now: this is the
 /// register for handlers that run in exactly that window. `Queue::send_isr`
 /// and the atomics are fine; anything that locks is not.
-///
-/// The way out, when a handler genuinely needs one, is NuttX's
-/// `esp32_spiflash_opstart`: park the other core with a handshake it enters
-/// voluntarily, at a point where it holds nothing, instead of stalling it
-/// wherever it happens to be.
 pub fn register_iram_safe(irq: u8, isr: fn()) -> bool {
     register_inner(irq, isr, true)
 }

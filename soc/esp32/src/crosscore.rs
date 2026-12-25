@@ -23,20 +23,16 @@
 //! DPORT_CPU_INTR_FROM_CPU_3_REG   DPORT + 0x0E8   bit 0    source 27
 //! ```
 //!
-//! esp-idf's comments assign 0 and 1 to FreeRTOS's own cross-core yield and 2
-//! and 3 to `IPC_ISR`. FlintOS uses 2, which is the one esp-idf uses for the
-//! same job — parking the other core for a flash operation.
+//! FlintOS uses signals 0 and 1 for rescheduling on PRO and APP respectively.
+//! Signals 2 and 3 remain available.
 
 use crate::addr::DPORT_BASE;
 
 /// Which of the four signals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Signal {
-    /// esp-idf's FreeRTOS yield channel. Not used here; named so that a future
-    /// user picks a free one deliberately rather than by counting.
     FromCpu0,
     FromCpu1,
-    /// What `esp32-flash` parks the other core with. esp-idf's `IPC_ISR` pair.
     FromCpu2,
     FromCpu3,
 }

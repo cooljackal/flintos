@@ -113,10 +113,7 @@ unsafe fn unstall() {
 ///
 /// **That is a property of the flash path, and a fragile one.** Add a lock
 /// acquisition anywhere inside a flash operation and this deadlocks — core 0
-/// waiting for a lock held by a core that cannot run. If that ever becomes
-/// awkward to guarantee, the answer is NuttX's shape in
-/// `esp32_spiflash_opstart`: signal the other core, wait for it to park
-/// itself, and never stall hardware that might be holding something.
+/// waiting for a lock held by a core that cannot run.
 ///
 /// # Safety
 /// Writes RTC registers. The caller must unstall: a core left stalled fetches

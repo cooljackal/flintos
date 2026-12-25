@@ -66,9 +66,7 @@ const PRO_MAP_BASE: u32 = DPORT_BASE + 0x104;
 ///
 /// **The two tables are independent, and that is the point.** A source routed
 /// in one and parked in the other fires on exactly one core, which is how a
-/// cross-core signal is aimed: `esp32-flash` routes `FROM_CPU_2` here and
-/// leaves it parked in the PRO table, so raising it interrupts core 1 and
-/// nothing else.
+/// cross-core signal is aimed. The scheduler routes FROM_CPU_1 to APP alone.
 const APP_MAP_BASE: u32 = DPORT_BASE + 0x218;
 
 /// `ETS_MAX_INTR_SOURCE`. Valid sources are `0..SOURCE_COUNT`.
