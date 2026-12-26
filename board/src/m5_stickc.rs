@@ -164,6 +164,59 @@ pub const BOARD: crate::Board = crate::Board {
 // GPIO10 is the active-low LED on the embedded-flash PICO-D4 StickC.
 // This is not a general-purpose output on modules with external flash.
 const LED: u8 = 10;
+const IR: u8 = 9;
+
+/// Open the original StickC emitter with 1 us envelope ticks and 38 kHz marks.
+pub fn infrared() -> hal::Result<esp32_rmt::Rmt> {
+    use hal::pinmux::PinConfig;
+    let gpio = Esp32Gpio::instance();
+    let mut tx = esp32_rmt::Rmt::on_pin(0, 80, IR, PinConfig::PUSH_PULL.with_input())?;
+    route_emitter(IR)?;
+    tx.enable_carrier(38_000, 33)?;
+    gpio.set_mode(IR, PinMode::Output)?;
+    Ok(tx)
+}
+
+// Both LEDs sink current. Invert the complete RMT waveform so idle is high.
+// https://docs.m5stack.com/en/arduino/m5stickc/ir
+fn route_emitter(pin: u8) -> BusResult<()> {
+    use hal::pinmux::Signal;
+    use soc_esp32::gpio_matrix;
+    let signal = gpio_matrix::signal_index(Signal::PulseOut(0)).ok_or(BusError::InvalidConfig)?;
+    // SAFETY: only the two onboard LED outputs are routed here.
+    unsafe { gpio_matrix::connect_output(pin, signal, true, true) }
+}
+
+/// Temporarily mirror the carrier onto the red LED for electrical readback.
+/// GPIO9 reads high even when driven low on the tested original StickC.
+pub fn mirror_infrared(enable: bool) -> BusResult<()> {
+    if enable {
+        route_emitter(LED)
+    } else {
+        use soc_esp32::gpio_matrix;
+        red_led(false)?;
+        // SAFETY: restore the onboard red LED to ordinary GPIO output.
+        unsafe { gpio_matrix::connect_output(LED, gpio_matrix::SIG_GPIO_OUT, false, false) }
+    }
+}
+
+/// Count rising edges on the red LED mirror, independently of optical output.
+///
+/// # Safety
+/// The caller must reserve PCNT unit 0 exclusively.
+pub unsafe fn infrared_counter() -> BusResult<esp32_pcnt::PcntUnit> {
+    use esp32_pcnt::{ChannelMode, Filter, PcntUnit};
+    // SAFETY: the caller reserves unit 0.
+    let unit = unsafe { PcntUnit::new(0, ChannelMode::UP_DOWN_ON_RISING, Filter::Off)? };
+    unit.route_signal(LED)?;
+    unit.route_control_level(true)?;
+    Ok(unit)
+}
+
+pub fn mirror_idle() -> BusResult<bool> {
+    Ok(Esp32Gpio::instance().read(LED)? == PinLevel::High)
+}
+
 const A: u8 = 37;
 const B: u8 = 39;
 use esp32_gpio::{Esp32Gpio, PinLevel, PinMode};
@@ -214,7 +267,7 @@ mod tests {
 
     #[test]
     fn controls_are_active_low_on_the_stickc_pads() {
-        assert_eq!((LED, A, B), (10, 37, 39));
+        assert_eq!((IR, LED, A, B), (9, 10, 37, 39));
         assert_eq!(led_level(true), PinLevel::Low);
         assert_eq!(led_level(false), PinLevel::High);
     }

@@ -27,7 +27,7 @@ transfer alone cannot verify the picture.
 | `stickprobe` | ST7735S | Red, green, blue and yellow bars confirmed on the original screen. Only this probe enables the panel and backlight rails. |
 
 The internal I2C devices share GPIO21/22. Grove and HAT pads are excluded
-from loopback tests. The IR transmitter remains untested.
+from loopback tests.
 
 ## Microphone
 
@@ -45,3 +45,22 @@ Only levels leave the device. Press front A to repeat and clap near the
 microphone during the next 1.5 seconds. Counts are relative, not calibrated
 sound pressure. The probe releases the clock and switches off the microphone
 supply after each measurement.
+
+## Infrared transmitter
+
+```sh
+make flash BOARD=board-m5-stickc APP=stickprobe EXTRA_FEATURES=ir-test PORT=COM5
+```
+
+Use `EXTRA_FEATURES=mic-test,ir-test` for both tests with the HAT disconnected.
+The IR test runs once at startup and repeats on side B. It sends short
+38 kHz bursts on GPIO9 with [active-low polarity](https://docs.m5stack.com/en/arduino/m5stickc/ir).
+These bursts carry no remote-control command.
+
+GPIO9 read high even when driven low on the test unit. For the first four
+bursts the probe also routes the same waveform to the red LED on GPIO10.
+The pulse counter measured 152–153 rising edges per 4 ms there and a quiet
+high interval between bursts. The serial pass flag covers only this mirror.
+The probe then turns off the red LED and sends 48 more bursts over about
+two seconds. Check the emitter with an IR receiver or a camera sensitive
+to infrared. A camera can show light but cannot verify carrier frequency.

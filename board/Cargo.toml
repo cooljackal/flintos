@@ -39,6 +39,7 @@ rp2040-pio = { path = "../drivers/physical/rp2040/pio", optional = true }
 usb-device = { path = "../drivers/bus/usb-device" }
 esp32-flash = { path = "../drivers/physical/esp32/flash", optional = true }
 esp32-ledc = { path = "../drivers/physical/esp32/ledc", optional = true }
+esp32-pcnt = { path = "../drivers/physical/esp32/pcnt", optional = true }
 esp32-rmt = { path = "../drivers/physical/esp32/rmt", optional = true }
 esp32-gpio = { path = "../drivers/physical/esp32/gpio", optional = true }
 i2c-bus = { path = "../drivers/bus/i2c-bus", optional = true }
@@ -78,7 +79,7 @@ board-esp32-wrover = ["dep:soc-esp32", "esp32-drivers"]
 board-esp32-devkitc = ["dep:soc-esp32", "esp32-drivers"]
 board-m5-atom-lite = ["dep:soc-esp32", "esp32-drivers"]
 board-m5-atom-matrix = ["dep:soc-esp32", "esp32-drivers"]
-board-m5-stickc = ["dep:soc-esp32", "esp32-drivers", "dep:esp32-i2s"]
+board-m5-stickc = ["dep:soc-esp32", "esp32-drivers", "dep:esp32-i2s", "dep:esp32-pcnt"]
 board-m5-core2 = ["dep:soc-esp32", "esp32-drivers", "dep:esp32-i2s"]
 board-wio-rp2040-mini = ["dep:soc-rp2040", "rp2040-drivers"]
 board-raspberry-pi-pico = ["dep:soc-rp2040", "rp2040-drivers"]

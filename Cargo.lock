@@ -221,6 +221,7 @@ dependencies = [
  "esp32-i2c",
  "esp32-i2s",
  "esp32-ledc",
+ "esp32-pcnt",
  "esp32-rmt",
  "esp32-spi",
  "esp32-timg",

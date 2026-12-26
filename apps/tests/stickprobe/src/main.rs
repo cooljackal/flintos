@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Exercise the StickC LED and buttons without driving the external ports.
+//! StickC diagnostics. The optional microphone clock also drives HAT GPIO0.
 #![no_std]
 #![no_main]
 use api::prelude::*;
@@ -45,6 +45,43 @@ fn run() {
     api::log_info!("LED pad passed 3 cycles; press front A or side B");
     #[cfg(feature = "mic-test")]
     microphone();
+    #[cfg(feature = "ir-test")]
+    let mut infrared = {
+        let mut tx = board::active::infrared().expect("IR transmitter");
+        // SAFETY: this single task owns PCNT0 for the lifetime of the probe.
+        let counter = unsafe { board::active::infrared_counter() }.expect("IR counter");
+        let mut probe = move || {
+            use board::rmt::Entry;
+            const BURST: [Entry; 1] = [Entry::new(true, 4000, false, 1000)];
+            let mut min = i16::MAX;
+            let mut max = i16::MIN;
+            let mut idle = true;
+            board::active::mirror_infrared(true).expect("LED mirror");
+            for _ in 0..4 {
+                counter.clear();
+                counter.resume();
+                assert!(tx.transmit(&BURST));
+                sleep_ms(10);
+                let edges = counter.count();
+                min = min.min(edges);
+                max = max.max(edges);
+                sleep_ms(30);
+                counter.pause();
+                idle &= counter.count() == edges && board::active::mirror_idle().expect("LED mirror");
+            }
+            board::active::mirror_infrared(false).expect("restore LED");
+            // Keep the visible LED off during the camera check.
+            for _ in 0..48 {
+                assert!(tx.transmit(&BURST));
+                sleep_ms(40);
+            }
+            // 4 ms at 38 kHz gives 152 rising edges, allowing a partial cycle.
+            let pass = min >= 151 && max <= 153 && idle;
+            api::log_info!("IR mirror={}..{} idle_high={} pass={}", min, max, idle, pass);
+        };
+        probe();
+        probe
+    };
     let mut last = None;
     loop {
         let (a, b, _) = controls().expect("buttons");
@@ -56,6 +93,10 @@ fn run() {
             #[cfg(feature = "mic-test")]
             if a && !last.is_some_and(|(before, _)| before) {
                 microphone();
+            }
+            #[cfg(feature = "ir-test")]
+            if b && !last.is_some_and(|(_, before)| before) {
+                infrared();
             }
             last = Some((a, b));
         }

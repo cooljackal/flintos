@@ -137,6 +137,22 @@ const CONF0_DIV_CNT_SHIFT: u32 = 0;
 const CONF0_MEM_SIZE_SHIFT: u32 = 24;
 const CONF0_CARRIER_EN: u32 = 1 << 28;
 
+const CONF0_CARRIER_OUT_LV: u32 = 1 << 29;
+
+// ESP-IDF rmt.c uses the source clock before the channel divider.
+fn carrier_word(hz: u32, duty_percent: u8) -> Option<u32> {
+    if !(1..100).contains(&duty_percent) {
+        return None;
+    }
+    let period = APB_HZ.checked_div(hz)?;
+    let high = (period as u64 * duty_percent as u64 / 100) as u32;
+    let low = period - high;
+    if high == 0 || high > u16::MAX as u32 || low > u16::MAX as u32 {
+        return None;
+    }
+    Some((high << 16) | low)
+}
+
 // CONF1 fields.
 const CONF1_TX_START: u32 = 1 << 0;
 /// Rewinds the transmitter's read pointer. The one that matters here.
@@ -278,6 +294,21 @@ impl Rmt {
         reg::set(apb, APB_FIFO_MASK);
 
         Some(Self { ch })
+    }
+
+    /// Modulate high marks while leaving spaces and idle low. Call between frames.
+    pub fn enable_carrier(&mut self, hz: u32, duty_percent: u8) -> hal::Result<()> {
+        let word = carrier_word(hz, duty_percent).ok_or(BusError::InvalidConfig)?;
+        // SAFETY: this handle exclusively owns the channel and its duty register.
+        unsafe {
+            let duty = RMT_BASE + 0xb0 + 4 * self.ch as u32;
+            (duty as *mut u32).write_volatile(word);
+            reg::set(
+                ch_conf0(self.ch) as *mut u32,
+                CONF0_CARRIER_EN | CONF0_CARRIER_OUT_LV,
+            );
+        }
+        Ok(())
     }
 
     /// Claim channel `ch`, gate the RMT clock, route its output to `pin`, and
@@ -608,6 +639,14 @@ impl Rmt {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn carrier_uses_apb_ticks_and_rejects_unrepresentable_phases() {
+        assert_eq!(carrier_word(38_000, 33), Some((694 << 16) | 1411));
+        for (hz, duty) in [(0, 33), (1, 33), (APB_HZ, 50), (38_000, 0), (38_000, 100)] {
+            assert_eq!(carrier_word(hz, duty), None);
+        }
+    }
 
 
     /// Drive a `Refill` to completion, returning every chunk it asked for.
