@@ -35,6 +35,57 @@
 //! - **Non-timer wake sources** (RTC-GPIO, touch, ULP) are a follow-up in the
 //!   SoC layer.
 
+/// Convert the remaining fraction of a scheduler period to the new clock.
+/// A pending compare must fire promptly instead of waiting for a wrap.
+#[cfg(any(test, all(target_os = "none", feature = "soc-esp32s2")))]
+fn remaining_us(compare: u32, now: u32, old_mhz: u32, period: u32, spent: u32) -> u32 {
+    let remaining = compare.wrapping_sub(now);
+    if remaining > period.saturating_mul(old_mhz) {
+        return 0;
+    }
+    remaining.div_ceil(old_mhz).saturating_sub(spent)
+}
+
+/// Select an S2 CPU speed without changing APB or restarting the tick count.
+/// Returns false before tick startup or if the boot PLL is incompatible.
+///
+/// # Safety
+/// Call in task context with the radio quiescent and no active cycle-timed I/O.
+#[cfg(all(target_os = "none", feature = "soc-esp32s2"))]
+pub unsafe fn set_cpu_frequency(rate: soc_esp32s2::clock::Frequency) -> bool {
+    use crate::arch::{registers, Tick};
+    use hal::TickSource;
+    crate::arch::cs_with(|| unsafe {
+        let old_mhz = Tick::cpu_hz() / 1_000_000;
+        if old_mhz == 0 {
+            return false;
+        }
+        let period = crate::board::active::TICK_PERIOD_US;
+        let before = soc_esp32s2::micros();
+        let compare = registers::read_ccompare0();
+        let cycles = registers::read_ccount();
+        if !soc_esp32s2::clock::switch(rate) {
+            return false;
+        }
+        let mhz = rate.mhz();
+        Tick::init(period, mhz * 1_000_000);
+        let spent = soc_esp32s2::micros().wrapping_sub(before) as u32;
+        let left = remaining_us(compare, cycles, old_mhz, period, spent);
+        // Allow time to install even a pending compare.
+        registers::set_ccompare0(registers::read_ccount().wrapping_add(left.max(25) * mhz));
+        true
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn retime_across_wrap_and_pending_compare() {
+    assert_eq!(remaining_us(39999, u32::MAX, 80, 1000, 10), 490);
+    assert_eq!(remaining_us(10, 11, 160, 1000, 0), 0);
+    assert_eq!(remaining_us(480, 0, 240, 1000, 5), 0);
+    assert_eq!(remaining_us(801, 0, 80, 1000, 0), 11);
+}
+
 /// Whole tick periods in `elapsed_us`, for reconciling the tick after a sleep.
 ///
 /// Rounds down: a residue shorter than one period cannot advance a

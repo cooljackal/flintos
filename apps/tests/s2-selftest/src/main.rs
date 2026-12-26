@@ -588,6 +588,22 @@ fn run() {
         }
         assert!(soc_esp32s2::brownout_armed());
         log_info!("PASS brownout reset configuration");
+        use soc_esp32s2::clock::Frequency::*;
+        for rate in [Mhz160, Mhz240, Mhz80, Mhz240, Mhz160, Mhz80] {
+            assert!(unsafe { kernel::power::set_cpu_frequency(rate) });
+            let start = soc_esp32s2::micros();
+            let cycles = unsafe { kernel::arch::registers::read_ccount() };
+            let tick = api::timer::now_ms();
+            sleep_ms(50);
+            let elapsed = soc_esp32s2::micros() - start;
+            let diff = unsafe { kernel::arch::registers::read_ccount() }.wrapping_sub(cycles);
+            let mhz = (u64::from(diff) + elapsed / 2) / elapsed;
+            let ticks = api::timer::now_ms() - tick;
+            log_info!("DFS {} MHz {} us {} ticks", mhz, elapsed, ticks);
+            assert_eq!(mhz, u64::from(rate.mhz()));
+            assert!(elapsed.abs_diff(ticks * 1000) <= 1500);
+            assert!((49..=52).contains(&ticks));
+        }
     }
     log_info!("S2 PASS");
     #[cfg(feature = "usb-test")]

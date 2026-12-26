@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #![no_std]
 pub mod alarm;
+pub mod clock;
 pub mod dma;
 #[cfg(any(test, target_arch = "xtensa"))]
 pub mod efuse;
