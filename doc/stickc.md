@@ -5,7 +5,7 @@
 Use `board-m5-stickc` for the original ESP32-PICO-D4 with the 80 by 160
 ST7735S display. Plus models have different panels. See the
 [manufacturer pin map](https://docs.m5stack.com/en/core/StickC).
-These tests only need USB.
+The onboard checks need only USB. The Wi-Fi tests also need a WPA2 network with internet access.
 
 ```sh
 make flash BOARD=board-m5-stickc APP=stickprobe PORT=COM5
@@ -29,6 +29,24 @@ transfer alone cannot verify the picture.
 
 The internal I2C devices share GPIO21/22. Grove and HAT pads are excluded
 from loopback tests.
+
+## Wi-Fi
+
+Use the local Wi-Fi settings described in the [README](../README.md).
+The two builds use the default smoltcp stack and contact example.com.
+
+```sh
+make flash BOARD=board-m5-stickc APP=wificonnect EXTRA_FEATURES=blobs PORT=COM5
+make flash BOARD=board-m5-stickc APP=wificonnect EXTRA_FEATURES=https PORT=COM5
+```
+
+On the original StickC, DHCP and DNS succeeded and both HTTP and HTTPS
+returned 200. Two HTTPS boots needed two and five retries before joining.
+The first successful responses arrived 31.6 and 43.7 seconds after boot.
+The Wi-Fi task crossed its 80% stack warning threshold. Calibration could
+not be saved on this unit, whose storage already held non-FlintOS data.
+These runs demonstrate connectivity only. The reason for the retries
+is unknown.
 
 ## Microphone
 
