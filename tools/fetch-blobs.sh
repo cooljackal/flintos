@@ -49,7 +49,7 @@ usage() {
     cat <<'USAGE'
 usage: fetch-blobs.sh [--check]
 
-  (no arguments)  fetch the archives into .blobs/esp32/
+  (no arguments)  fetch the archives into .blobs/esp32/ and .blobs/esp32s2/
   --check         report what is present and exit non-zero if anything is not
 
 The archives are Apache-2.0 and come from Espressif's own repositories, pinned
@@ -70,19 +70,22 @@ command -v git >/dev/null 2>&1 || {
     exit 1
 }
 
+# Use bash globs so Windows find.exe cannot shadow Unix find.
+report_archives() {
+    local chip
+    shopt -s nullglob
+    for chip in esp32 esp32s2; do
+        local archives=("$DEST/$chip"/*.a)
+        if (( ${#archives[@]} == 0 )); then
+            echo "blobs: $chip missing. Run: make blobs"
+            return 1
+        fi
+        echo "blobs: ${#archives[@]} archives in $DEST/$chip (esp-idf $IDF_REF pins)"
+    done
+}
+
 if [ "$CHECK_ONLY" = 1 ]; then
-    # `|| true` on the count: with `set -o pipefail`, find's non-zero exit on a
-    # missing directory takes the whole script down before it can say anything,
-    # which is how this first reported "not fetched" by printing nothing at all.
-    n=0
-    if [ -d "$DEST/esp32" ]; then
-        n=$(find "$DEST/esp32" -name '*.a' 2>/dev/null | wc -l | tr -d ' ' || true)
-    fi
-    if [ "${n:-0}" -eq 0 ]; then
-        echo "blobs: not fetched. Run: make blobs"
-        exit 1
-    fi
-    echo "blobs: $n archives present in $DEST/esp32 (esp-idf $IDF_REF pins)"
+    report_archives
     exit 0
 fi
 
@@ -123,6 +126,11 @@ for entry in "${BLOBS[@]}"; do
         exit 1
     fi
     cp "$work/$subdir"/*.a "$DEST/esp32/"
+    if [ "$repo" != esp32-bt-lib ]; then
+        mkdir -p "$DEST/esp32s2"
+        cp "$work/esp32s2"/*.a "$DEST/esp32s2/"
+        cp "$work/LICENSE" "$DEST/esp32s2/LICENSE.$repo"
+    fi
 
     # Apache-2.0 asks that the licence travel with the work. It costs nothing
     # to keep it beside the archives rather than only in a document.
@@ -131,8 +139,5 @@ for entry in "${BLOBS[@]}"; do
     fi
 done
 
-count=$(find "$DEST/esp32" -name '*.a' | wc -l | tr -d ' ')
-size=$(du -sh "$DEST/esp32" 2>/dev/null | cut -f1)
-echo
-echo "$count archives in $DEST/esp32 ($size), with each repository's LICENSE."
-echo "Build against them with:  make build APP=<app> EXTRA_FEATURES=radio-wifi"
+report_archives
+echo "Build with: make build APP=wifiscan BOARD=<board> EXTRA_FEATURES=blobs"

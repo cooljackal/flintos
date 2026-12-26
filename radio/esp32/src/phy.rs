@@ -143,7 +143,7 @@ static STATE: Spinlock<State> = Spinlock::new(State {
 pub unsafe fn common_clock_enable() {
     let first = STATE.with(State::acquire_common_clock);
     if first {
-        unsafe { soc_esp32::dport::radio_clock_enable(soc_esp32::dport::RADIO_CLK_COMMON) };
+        unsafe { crate::chip::dport::radio_clock_enable(crate::chip::dport::RADIO_CLK_COMMON) };
     }
 }
 
@@ -154,7 +154,7 @@ pub unsafe fn common_clock_enable() {
 pub unsafe fn common_clock_disable() {
     let last = STATE.with(State::release_common_clock);
     if last {
-        unsafe { soc_esp32::dport::radio_clock_disable(soc_esp32::dport::RADIO_CLK_COMMON) };
+        unsafe { crate::chip::dport::radio_clock_disable(crate::chip::dport::RADIO_CLK_COMMON) };
     }
 }
 
@@ -201,7 +201,15 @@ pub unsafe fn version_str() -> &'static str {
 // skipping it lets every HCI command succeed without a visible advertisement.
 // Keep Wi-Fi scans on their existing path. Concurrent radios need a scheduler.
 fn grant_bt_priority(mask: u32, taking_it_up: bool) -> bool {
-    taking_it_up && mask & soc_esp32::dport::RADIO_CLK_BT != 0
+    #[cfg(esp32s2)]
+    {
+        let _ = (mask, taking_it_up);
+        false
+    }
+    #[cfg(not(esp32s2))]
+    {
+        taking_it_up && mask & crate::chip::dport::RADIO_CLK_BT != 0
+    }
 }
 
 /// Bring the PHY up, or take another reference to an already-running one.
@@ -220,7 +228,7 @@ pub unsafe fn enable(mask: u32) -> Result<(), PhyError> {
     // group is reference-counted separately because the blob also takes and
     // releases temporary references through the OSI table.
     unsafe { common_clock_enable() };
-    unsafe { soc_esp32::dport::radio_clock_enable(mask) };
+    unsafe { crate::chip::dport::radio_clock_enable(mask) };
 
     let (first, taking_it_up) = STATE.with(|s| {
         s.refs += 1;
@@ -255,7 +263,7 @@ pub unsafe fn enable(mask: u32) -> Result<(), PhyError> {
             // twice and a later `disable` does not close an RF that was
             // never opened.
             STATE.with(|s| s.refs = s.refs.saturating_sub(1));
-            unsafe { soc_esp32::dport::radio_clock_disable(mask) };
+            unsafe { crate::chip::dport::radio_clock_disable(mask) };
             unsafe { common_clock_disable() };
             Err(e)
         }
@@ -268,7 +276,7 @@ pub unsafe fn enable(mask: u32) -> Result<(), PhyError> {
 /// Calls `register_chipv7_phy`.
 unsafe fn register_once() -> Result<(), PhyError> {
     let version = unsafe { phy_get_rf_cal_version() };
-    let mac = unsafe { soc_esp32::efuse::base_mac() };
+    let mac = unsafe { crate::chip::efuse::base_mac() };
 
     // 1904 bytes, and **not on the stack**: a task's is 4 KiB and this would
     // be half of it, on the one path that also calls into a blob of unknown
@@ -410,7 +418,7 @@ pub unsafe fn disable(mask: u32) {
     });
     if last {
         unsafe { phy_close_rf() };
-        unsafe { soc_esp32::dport::radio_clock_disable(mask) };
+        unsafe { crate::chip::dport::radio_clock_disable(mask) };
         unsafe { common_clock_disable() };
     }
 }
@@ -428,7 +436,7 @@ mod tests {
 
     #[test]
     fn grant_priority_only_on_bluetooth_power_up() {
-        use soc_esp32::dport::{RADIO_CLK_BT, RADIO_CLK_WIFI};
+        use crate::chip::dport::{RADIO_CLK_BT, RADIO_CLK_WIFI};
         assert!(grant_bt_priority(RADIO_CLK_BT, true));
         assert!(!grant_bt_priority(RADIO_CLK_BT, false));
         assert!(!grant_bt_priority(RADIO_CLK_WIFI, true));

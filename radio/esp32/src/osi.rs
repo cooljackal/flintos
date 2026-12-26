@@ -4,17 +4,9 @@
 //!
 //! **Generated, not transcribed.** The field list below was produced by
 //! parsing `components/esp_wifi/include/esp_private/wifi_os_adapter.h` from
-//! the pinned esp-idf release. That is deliberate: the struct is 115 function
-//! pointers with no names on the wire, so a single field transposed shifts
-//! every one after it and the blob calls the wrong function with the right
-//! arguments. Issue #65 names that failure exactly — "a working radio that
-//! corrupts memory". Hand-typing it was not worth the risk.
-//!
-//! The generator honours the target guards in the header, which matters:
-//! `_slowclk_cal_get` exists only on the S2, S3 and C3 and is *absent* here.
-//! Including it would have shifted the final sixteen fields, all of them
-//! coexistence, which is precisely the sort of fault that appears only when
-//! Wi-Fi and BLE run together.
+//! the pinned esp-idf release. ESP32 uses 115 callbacks. ESP32-S2 omits
+//! the two common-clock callbacks and adds slow-clock calibration after
+//! _random. Both tables use the same version and magic, so check offsets too.
 //!
 //! # Pinning
 //!
@@ -39,7 +31,7 @@ pub const MAGIC: i32 = 0xDEAD_BEAFu32 as i32;
 pub const IDF_VERSION: &str = "v4.4";
 
 /// Number of function pointers between `_version` and `_magic`.
-pub const FUNCTION_COUNT: usize = 115;
+pub const FUNCTION_COUNT: usize = if cfg!(esp32s2) { 114 } else { 115 };
 
 /// `OSI_FUNCS_TIME_BLOCKING` — wait forever.
 pub const TIME_BLOCKING: u32 = 0xFFFF_FFFF;
@@ -106,7 +98,9 @@ pub struct WifiOsiFuncs {
     pub _wifi_apb80m_release: Option<unsafe extern "C" fn()>,
     pub _phy_disable: Option<unsafe extern "C" fn()>,
     pub _phy_enable: Option<unsafe extern "C" fn()>,
+    #[cfg(not(esp32s2))]
     pub _phy_common_clock_enable: Option<unsafe extern "C" fn()>,
+    #[cfg(not(esp32s2))]
     pub _phy_common_clock_disable: Option<unsafe extern "C" fn()>,
     pub _phy_update_country_info: Option<unsafe extern "C" fn(*const c_char) -> i32>,
     pub _read_mac: Option<unsafe extern "C" fn(*mut u8, u32) -> i32>,
@@ -136,6 +130,8 @@ pub struct WifiOsiFuncs {
     pub _get_random: Option<unsafe extern "C" fn(*mut u8, usize) -> i32>,
     pub _get_time: Option<unsafe extern "C" fn(*mut c_void) -> i32>,
     pub _random: Option<unsafe extern "C" fn() -> u32>,
+    #[cfg(esp32s2)]
+    pub _slowclk_cal_get: Option<unsafe extern "C" fn() -> u32>,
     pub _log_write: Option<unsafe extern "C" fn(u32, *const c_char, *const c_char, ...)>,
     pub _log_writev: Option<unsafe extern "C" fn(u32, *const c_char, *const c_char, *mut c_void)>,
     pub _log_timestamp: Option<unsafe extern "C" fn() -> u32>,
@@ -170,6 +166,15 @@ pub struct WifiOsiFuncs {
     pub _coex_schm_curr_phase_idx_get: Option<unsafe extern "C" fn() -> i32>,
     pub _magic: i32,
 }
+
+#[cfg(esp32s2)]
+const _: () = {
+    use core::mem::{offset_of, size_of};
+    assert!(size_of::<WifiOsiFuncs>() == 116 * 4);
+    assert!(offset_of!(WifiOsiFuncs, _phy_update_country_info) == 54 * 4);
+    assert!(offset_of!(WifiOsiFuncs, _slowclk_cal_get) == 82 * 4);
+    assert!(offset_of!(WifiOsiFuncs, _magic) == 115 * 4);
+};
 
 impl WifiOsiFuncs {
     /// A table with the version and magic set and every function null.
@@ -253,8 +258,8 @@ pub const FIELD_NAMES: [&str; FUNCTION_COUNT] = [
     "_malloc", "_free", "_event_post",
     "_get_free_heap_size", "_rand", "_dport_access_stall_other_cpu_start_wrap",
     "_dport_access_stall_other_cpu_end_wrap", "_wifi_apb80m_request", "_wifi_apb80m_release",
-    "_phy_disable", "_phy_enable", "_phy_common_clock_enable",
-    "_phy_common_clock_disable", "_phy_update_country_info", "_read_mac",
+    "_phy_disable", "_phy_enable", #[cfg(not(esp32s2))] "_phy_common_clock_enable",
+    #[cfg(not(esp32s2))] "_phy_common_clock_disable", "_phy_update_country_info", "_read_mac",
     "_timer_arm", "_timer_disarm", "_timer_done",
     "_timer_setfn", "_timer_arm_us", "_wifi_reset_mac",
     "_wifi_clock_enable", "_wifi_clock_disable", "_wifi_rtc_enable_iso",
@@ -263,7 +268,7 @@ pub const FIELD_NAMES: [&str; FUNCTION_COUNT] = [
     "_nvs_set_u16", "_nvs_get_u16", "_nvs_open",
     "_nvs_close", "_nvs_commit", "_nvs_set_blob",
     "_nvs_get_blob", "_nvs_erase_key", "_get_random",
-    "_get_time", "_random", "_log_write",
+    "_get_time", "_random", #[cfg(esp32s2)] "_slowclk_cal_get", "_log_write",
     "_log_writev", "_log_timestamp", "_malloc_internal",
     "_realloc_internal", "_calloc_internal", "_zalloc_internal",
     "_wifi_malloc", "_wifi_realloc", "_wifi_calloc",

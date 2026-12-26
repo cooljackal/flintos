@@ -207,9 +207,8 @@ impl WifiInitConfig {
     /// | `beacon_max_len` | 752 | `WIFI_SOFTAP_BEACON_MAX_LEN` |
     /// | `mgmt_sbuf_num` | 32 | `WIFI_MGMT_SBUF_NUM` |
     ///
-    /// `nvs_enable` is 1, so the driver stores its country code and AP record
-    /// through [`crate::nvs`]. Those shims exist and are host-tested; this is
-    /// the first thing that will call them for real.
+    /// Classic ESP32 persists its settings. The S2 uses RAM to avoid touching
+    /// the shared settings partition.
     ///
     /// `feature_caps` is 0: no WPA3, no cached TX buffers, no FTM. Each of
     /// those bits turns on a code path that would need something FlintOS has
@@ -235,7 +234,7 @@ impl WifiInitConfig {
             ampdu_rx_enable: 1,
             ampdu_tx_enable: 1,
             amsdu_tx_enable: 0,
-            nvs_enable: 1,
+            nvs_enable: if cfg!(esp32s2) { 0 } else { 1 },
             nano_enable: 0,
             rx_ba_win: 6,
             wifi_task_core_id: 0,
@@ -459,7 +458,7 @@ static OSI_TABLE: OsiTable = OsiTable(core::cell::UnsafeCell::new(WifiOsiFuncs::
 ///
 /// Allocates the driver's control structures and buffers out of
 /// [`kernel::heap`] through the OSI table, so that must be initialised first
-/// — and [`crate::nvs`] too, since `nvs_enable` is 1.
+/// — and [`crate::nvs`] when persistence is enabled.
 ///
 /// Returns the blob's `esp_err_t` unchanged. Zero is `ESP_OK`; everything else
 /// is Espressif's, and is more useful reported than translated.

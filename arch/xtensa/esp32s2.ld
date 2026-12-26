@@ -10,10 +10,10 @@ MEMORY
   iram_seg (RX) : ORIGIN = 0x40028400, LENGTH = 0x3c00
   drom_seg (R) : ORIGIN = 0x3f000020, LENGTH = 0x3effe0
   irom_seg (RX) : ORIGIN = 0x40080020, LENGTH = 0x77ffe0
-  dram_seg (RW) : ORIGIN = 0x3ffbc000, LENGTH = 0xc000
-  task_stacks (RW) : ORIGIN = 0x3ffc8000, LENGTH = 0x10000
-  panic_region (RW) : ORIGIN = 0x3ffd8000, LENGTH = 0x1000
-  dma_pool (RW) : ORIGIN = 0x3ffd9000, LENGTH = 0x3000
+  dram_seg (RW) : ORIGIN = 0x3ffbc000, LENGTH = 0x11000
+  task_stacks (RW) : ORIGIN = 0x3ffcd000, LENGTH = 0xf000
+  panic_region (RW) : ORIGIN = 0x3ffdc000, LENGTH = 0x1000
+  dma_pool (RW) : ORIGIN = 0x3ffdd000, LENGTH = 0x3000
 }
 SECTIONS
 {
@@ -124,3 +124,13 @@ PROVIDE(Cache_Resume_ICache = 0x40018cdc);
 PROVIDE(SPIEraseSector = 0x4001716c);
 PROVIDE(SPIRead = 0x4001728c);
 PROVIDE(SPIWrite = 0x400171cc);
+
+/* S2 Wi-Fi ROM entry points (esp32s2.rom.ld). */
+PROVIDE(ets_update_cpu_frequency = 0x4000d8a4);
+PROVIDE(ets_delay_us = 0x4000d888);
+PROVIDE(g_phyFuns = 0x3ffffd90);
+PROVIDE(phy_get_romfuncs = 0x4000a88c);
+PROVIDE(rom_phy_disable_low_rate = 0x4000a2b8);
+PROVIDE(rom_phy_enable_low_rate = 0x4000a280);
+PROVIDE(rom_read_hw_noisefloor = 0x40009c38);
+PROVIDE(roundup2 = 0x4001bcd0);

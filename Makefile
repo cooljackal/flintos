@@ -278,6 +278,13 @@ else
 APP_FLAGS      := --target $(XTENSA_TARGET) -Z build-std=core,compiler_builtins \
                   -p $(BUILD_APP) --no-default-features --features $(APP_FEATURES)
 APP_BIN        := target/$(XTENSA_TARGET)/debug/$(BUILD_APP)
+# The S2 debug TLS handshake exceeded the peer's timeout in hardware tests.
+ifeq ($(BOARD):$(BUILD_APP),board-esp32s2:wificonnect)
+ifneq ($(filter https,$(subst $(COMMA), ,$(BUILD_FEATURES))),)
+APP_BIN := target/$(XTENSA_TARGET)/release/$(BUILD_APP)
+S2_PROFILE := --release
+endif
+endif
 endif
 
 # Developer-local secrets, sourced into the environment of the build recipes.
@@ -376,7 +383,7 @@ ifneq ($(filter $(BOARD_GOALS),$(MAKECMDGOALS)),)
   endif
 endif
 build: ## Build the selected app (APP=demo BOARD=board-esp32-devkitc DEBUG=debug-level-1)
-	@$(LOAD_ENV) $(CARGO) build $(APP_FLAGS)
+	@$(LOAD_ENV) $(CARGO) build $(APP_FLAGS) $(S2_PROFILE)
 ifneq ($(filter $(BOARD),$(RP2040_BOARDS)),)
 	$(BASH) tools/rp2040-uf2.sh $(APP_BIN) $(APP_RAW_BIN) $(APP_UF2)
 else
@@ -644,6 +651,9 @@ endif
 .PHONY: check-features
 check-features: ## Lint non-default feature combinations for the selected Xtensa board
 ifeq ($(BOARD),board-esp32s2)
+	$(ESP_CARGO) clippy --target $(S2_TARGET) -Z build-std=core,compiler_builtins \
+		-p radio-esp32 --no-default-features --features kernel/$(BOARD),kernel/debug-level-1,https \
+		-- -D warnings
 	@for f in race-test usb-test adc-test,analog-loopback,twai-test,i2s-test rmt-test ulp-test ulp-riscv-test serial-test flash-test occupied-nvs-test panic-test; do \
 		echo "== s2-selftest --features $$f"; \
 		$(ESP_CARGO) clippy --target $(S2_TARGET) -Z build-std=core,compiler_builtins \

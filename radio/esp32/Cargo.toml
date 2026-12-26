@@ -27,7 +27,7 @@ kernel = { path = "../../kernel", default-features = false }
 # refuses to build without one, and this crate is the only thing between the
 # blob and it.
 
-soc-esp32 = { path = "../../soc/esp32" }
+portable-atomic = { version = "=1.15.0", features = ["critical-section", "require-cas"] }
 
 # The key/value store the RF calibration is persisted through. A `lib/*` crate
 # with no hardware in it, so this costs the layer check nothing.
@@ -56,6 +56,12 @@ embedded-io = { version = "0.7", default-features = false, optional = true }
 sha2 = { version = "0.10", default-features = false, optional = true }
 p256 = { version = "0.13", default-features = false, features = ["ecdsa"], optional = true }
 rand_core = { version = "0.6", default-features = false, optional = true }
+
+[target.'cfg(not(all(target_arch = "xtensa", not(target_has_atomic = "32"))))'.dependencies]
+soc-esp32 = { path = "../../soc/esp32" }
+
+[target.'xtensa-esp32s2-none-elf'.dependencies]
+soc-esp32s2 = { path = "../../soc/esp32s2", features = ["radio-clock"] }
 
 [features]
 https = ["dep:embedded-tls", "dep:embedded-io", "dep:p256", "dep:sha2", "dep:rand_core"]

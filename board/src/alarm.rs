@@ -6,7 +6,10 @@
 #[cfg(feature = "esp32-drivers")]
 pub use esp32::EspAlarmTimer as AlarmTimer;
 
-/// Level-one CPU input reserved for the classic ESP32 radio timer.
+#[cfg(feature = "board-esp32s2")]
+pub use soc_esp32s2::alarm::AlarmTimer;
+
+/// Level-one CPU input reserved for the Xtensa radio timer.
 /// Other boards never route an interrupt when claim returns None.
 pub const ALARM_CPU_INT: u8 = 9;
 
@@ -65,10 +68,10 @@ mod esp32 {
 
 /// No compare timer allocated on this board. The uninhabited type prevents
 /// any register access, even if a caller attempts to initialize the alarm.
-#[cfg(not(feature = "esp32-drivers"))]
+#[cfg(not(any(feature = "esp32-drivers", feature = "board-esp32s2")))]
 pub enum AlarmTimer {}
 
-#[cfg(not(feature = "esp32-drivers"))]
+#[cfg(not(any(feature = "esp32-drivers", feature = "board-esp32s2")))]
 impl hal::timer::CompareTimer for AlarmTimer {
     unsafe fn claim() -> Option<Self> {
         None
@@ -98,7 +101,7 @@ mod tests {
     fn board_selects_a_compare_timer_or_declines_the_claim() {
         fn check<T: CompareTimer>() {}
         check::<AlarmTimer>();
-        #[cfg(not(feature = "esp32-drivers"))]
+        #[cfg(not(any(feature = "esp32-drivers", feature = "board-esp32s2")))]
         assert!(unsafe { AlarmTimer::claim() }.is_none());
     }
 }

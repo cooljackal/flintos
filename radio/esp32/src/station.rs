@@ -255,10 +255,10 @@ fn state_from_byte(b: u8) -> StationState {
 static APP_HANDLER: AtomicHandler = AtomicHandler::new();
 
 /// A nullable `fn(StationEvent)` in a static, stored as its address.
-struct AtomicHandler(core::sync::atomic::AtomicUsize);
+struct AtomicHandler(portable_atomic::AtomicUsize);
 impl AtomicHandler {
     const fn new() -> Self {
-        Self(core::sync::atomic::AtomicUsize::new(0))
+        Self(portable_atomic::AtomicUsize::new(0))
     }
     fn store(&self, h: Option<EventHandler>) -> Option<EventHandler> {
         let prev = self.0.swap(h.map_or(0, |f| f as usize), Ordering::SeqCst);
@@ -353,11 +353,15 @@ impl EspStation {
         // SAFETY: these take ownership of the `nvs` partition and of the free
         // RAM above the static map — both singletons the radio owns, under the
         // same call-once contract this function carries.
+        // S2 settings can contain unrelated data. Keep the station in RAM
+        // and perform full RF calibration until dedicated storage is assigned.
+        #[cfg(not(esp32s2))]
         if !unsafe { crate::nvs::init() } {
             api::log_warn!("nvs unavailable; calibrating in full each boot");
         }
         let heap = unsafe { kernel::heap::init_from_map() };
         api::log_info!("heap: {} bytes", heap);
+        #[cfg(not(esp32s2))]
         if crate::nvs::compact_if_grown() {
             api::log_info!("nvs log compacted at boot");
         }

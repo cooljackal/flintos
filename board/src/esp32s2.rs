@@ -37,6 +37,9 @@ pub fn console() -> Option<&'static dyn hal::stream::ByteStream> {
 }
 
 use hal::bus::{BusConfig, BusDevice, BusKind, BusMapping, PeripheralMapping};
+pub const HAS_WIFI: bool = true;
+pub const HAS_BT: bool = false;
+pub const PHY_MAX_TX_POWER_DBM: i32 = 20;
 pub const BOARD_NAME: &str = "ESP32-S2";
 pub const TARGET_BUSES: &[BusMapping] = &[BusMapping {
     name: "uart0",

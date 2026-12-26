@@ -266,7 +266,7 @@ const EVENT_PRIORITY: hal::types::Priority =
 const EVENT_STACK: usize = 8192;
 
 /// Whether [`start`] has already spawned the task.
-static STARTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static STARTED: portable_atomic::AtomicBool = portable_atomic::AtomicBool::new(false);
 
 /// Start the dispatch task. Idempotent.
 ///

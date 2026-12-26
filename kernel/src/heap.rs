@@ -159,7 +159,9 @@ pub unsafe fn init(free_from: u32) -> usize {
 
     #[cfg(all(target_os = "none", feature = "soc-esp32s2"))]
     return POOL.with(|pool| {
-        let len = 0x3ffe0000u32.saturating_sub(free_from);
+        // Loader scratch is free once execution reaches Rust. Keep clear
+        // of the ROM stack and radio data (esp32s2.rom.ld, _stack_sentry).
+        let len = 0x3fffc000u32.saturating_sub(free_from);
         if len == 0 { 0 } else { unsafe { pool.add_region(free_from as *mut u8, len as usize) } }
     });
 

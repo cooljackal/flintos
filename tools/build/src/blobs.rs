@@ -34,7 +34,7 @@
 use std::path::{Path, PathBuf};
 
 /// Where `tools/fetch-blobs.sh` puts them, relative to the workspace root.
-const BLOB_DIR: &str = ".blobs/esp32";
+const S2_ARCHIVES: &[&str] = &["core", "net80211", "pp", "coexist", "phy", "wapi"];
 
 /// The archives, in the order the linker wants them.
 ///
@@ -65,6 +65,12 @@ const NOT_LINKED: &[(&str, &str)] = &[
 ///
 /// Called from [`crate::link`], after the target has been checked.
 pub(crate) fn link() {
+    let s2 = std::env::var("TARGET").as_deref() == Ok("xtensa-esp32s2-none-elf");
+    let (blob_dir, archives) = if s2 {
+        (".blobs/esp32s2", S2_ARCHIVES)
+    } else {
+        (".blobs/esp32", ARCHIVES)
+    };
     println!("cargo:rerun-if-env-changed=CARGO_FEATURE_BLOBS");
 
     // Track the directory itself, so removing the archives re-runs this and
@@ -73,25 +79,25 @@ pub(crate) fn link() {
     // and names neither the cause nor the fix. Emitted whether or not it
     // currently exists, so creating it also triggers a rebuild.
     if let Some(root) = workspace_root() {
-        println!("cargo:rerun-if-changed={}", root.join(BLOB_DIR).display());
+        println!("cargo:rerun-if-changed={}", root.join(blob_dir).display());
     }
 
     if std::env::var_os("CARGO_FEATURE_BLOBS").is_none() {
         return;
     }
 
-    let dir = match find_blobs() {
+    let dir = match find_blobs(blob_dir) {
         Some(d) => d,
         None => panic!(
             "\n\nbuild: the `blobs` feature is enabled but Espressif's \
              archives are not present.\n\n    make blobs\n\nfetches them \
-             (~4.3 MB, Apache-2.0, pinned to esp-idf v4.4) into {BLOB_DIR}. \
+             (~4.3 MB, Apache-2.0, pinned to esp-idf v4.4) into {blob_dir}. \
              They are deliberately not committed -- see doc/plan-radio.md for \
              why fetching beats vendoring.\n"
         ),
     };
 
-    let missing: Vec<&str> = ARCHIVES
+    let missing: Vec<&str> = archives
         .iter()
         .copied()
         .filter(|name| !dir.join(format!("lib{name}.a")).is_file())
@@ -119,13 +125,13 @@ pub(crate) fn link() {
         assert!(dir.join("libbtdm_app.a").is_file(), "run make blobs to fetch libbtdm_app.a");
         println!("cargo:rustc-link-arg=-lbtdm_app");
     }
-    for name in ARCHIVES {
+    for name in archives {
         println!("cargo:rustc-link-arg=-l{name}");
     }
     println!("cargo:rustc-link-arg=-Wl,--end-group");
 
     for (name, why) in NOT_LINKED {
-        if bt && *name == "btdm_app" {
+        if (bt || s2) && *name == "btdm_app" {
             continue;
         }
         println!("cargo:warning=build: lib{name}.a fetched but not linked ({why})");
@@ -135,11 +141,11 @@ pub(crate) fn link() {
 /// Walk up from the calling crate looking for the workspace's blob directory.
 ///
 /// Archives are fetched separately and stay in the application workspace.
-fn find_blobs() -> Option<PathBuf> {
+fn find_blobs(blob_dir: &str) -> Option<PathBuf> {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").ok()?);
     manifest
         .ancestors()
-        .map(|d| d.join(BLOB_DIR))
+        .map(|d| d.join(blob_dir))
         .find(|c| c.is_dir())
         .filter(|d| has_any_archive(d))
 }

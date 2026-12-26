@@ -15,7 +15,6 @@ rust-version.workspace = true
 kernel = { path = "../../../kernel", default-features = false }
 api = { path = "../../../api" }
 hal = { path = "../../../hal" }
-soc-esp32 = { path = "../../../soc/esp32" }
 # The reason this application exists: the generalized station interface and the
 # ESP32 backend that drives the first-party supplicant.
 radio-esp32 = { path = "../../../radio/esp32" }

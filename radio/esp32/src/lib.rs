@@ -48,6 +48,11 @@
 
 #![no_std]
 
+#[cfg(esp32s2)]
+#[path = "s2.rs"]
+mod chip;
+#[cfg(not(esp32s2))]
+use soc_esp32 as chip;
 pub mod adapter;
 pub mod calibration;
 pub mod coex;
@@ -59,7 +64,10 @@ pub mod interrupts;
 pub mod net;
 pub mod nvs;
 pub mod phy;
+#[cfg_attr(esp32s2, path = "phy_init_s2.rs")]
 pub mod phy_init;
+#[cfg(all(test, not(esp32s2)))]
+mod phy_init_s2;
 pub mod scan;
 pub mod station;
 pub mod supplicant;

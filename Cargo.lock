@@ -1112,10 +1112,12 @@ dependencies = [
  "kernel",
  "kvstore",
  "p256",
+ "portable-atomic",
  "rand_core",
  "sha2",
  "smoltcp",
  "soc-esp32",
+ "soc-esp32s2",
  "wpa",
 ]
 
@@ -1676,7 +1678,6 @@ dependencies = [
  "hal",
  "kernel",
  "radio-esp32",
- "soc-esp32",
 ]
 
 [[package]]
@@ -1685,11 +1686,9 @@ version = "0.1.0"
 dependencies = [
  "api",
  "build",
- "esp32-flash",
  "hal",
  "kernel",
  "radio-esp32",
- "soc-esp32",
 ]
 
 [[package]]

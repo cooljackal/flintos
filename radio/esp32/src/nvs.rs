@@ -159,7 +159,7 @@ unsafe fn c_str<'a>(p: *const c_char, max: usize) -> Option<&'a [u8]> {
     if p.is_null() {
         return None;
     }
-    let bytes = p as *const u8;
+    let bytes = p.cast::<u8>();
     for i in 0..=max {
         if unsafe { *bytes.add(i) } == 0 {
             return Some(unsafe { core::slice::from_raw_parts(bytes, i) });

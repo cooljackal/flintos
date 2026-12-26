@@ -34,7 +34,7 @@
 //!
 //! Still to come for #68: **6.5** TLS, deferred by the plan.
 
-use core::sync::atomic::{AtomicUsize, Ordering};
+use portable_atomic::{AtomicUsize, Ordering};
 
 use kernel::smp::Spinlock;
 use smoltcp::phy::{self, DeviceCapabilities, Medium};

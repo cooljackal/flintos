@@ -99,7 +99,7 @@ impl Slot {
 static TIMERS: Spinlock<[Slot; MAX_TIMERS]> = Spinlock::new([Slot::FREE; MAX_TIMERS]);
 
 /// The most timers seen live at once, for `note_peak`.
-static HIGH_WATER: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+static HIGH_WATER: portable_atomic::AtomicUsize = portable_atomic::AtomicUsize::new(0);
 
 /// Report a new high-water mark of live timers, once, when it is set.
 ///
@@ -270,7 +270,7 @@ const TIMER_PRIORITY: hal::types::Priority =
 const TIMER_STACK: usize = 4096;
 
 /// Whether [`start`] has already spawned the service task.
-static STARTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static STARTED: portable_atomic::AtomicBool = portable_atomic::AtomicBool::new(false);
 
 /// Start the timer service. Idempotent.
 ///

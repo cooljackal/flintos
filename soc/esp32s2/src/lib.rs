@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #![no_std]
+pub mod alarm;
 pub mod dma;
 pub mod ulp;
 
@@ -29,7 +30,21 @@ impl SystemOnChip for Esp32s2 {
     };
     const PERIPHERAL_WINDOW: (u32, u32) = (0x3f400000, 0x3f4fffff);
     const MAX_GPIO: u8 = 46;
-    unsafe fn configure_cpu_clock() {} // Retain the bootloader clock.
+    unsafe fn configure_cpu_clock() {
+        // ESP-IDF esp32s2 rtc_clk_cpu_freq_to_pll_mhz uses the same bias
+        // for 80 and 160 MHz. Only change the CPU divider on a running PLL.
+        #[cfg(all(target_os = "none", feature = "radio-clock"))]
+        {
+            let source = (0x3f4c008c as *const u32).read_volatile();
+            let cpu = 0x3f4c0018 as *mut u32;
+            let conf = cpu.read_volatile();
+            if (source >> 10) & 3 == 1 && conf & 3 == 0 {
+                cpu.write_volatile(conf | 1);
+                extern "C" { fn ets_update_cpu_frequency(mhz: u32); }
+                ets_update_cpu_frequency(160);
+            }
+        }
+    }
     unsafe fn reset_cause() -> u32 {
         (0x3f408038 as *const u32).read_volatile() & 0x3f
     }

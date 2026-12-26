@@ -149,7 +149,7 @@ unsafe fn store_name(n: usize, name: *const c_char) -> &'static str {
     let mut len = 0;
     if !name.is_null() {
         while len < NAME_CAP {
-            let b = unsafe { name.add(len).read() } as u8;
+            let b = unsafe { name.cast::<u8>().add(len).read() };
             if b == 0 {
                 break;
             }
@@ -215,7 +215,7 @@ fn claim() -> Option<usize> {
 ///
 /// The question it exists to answer: **does the driver ever ask for the
 /// second core?** That core is not started in this application
-/// (`soc_esp32::appcpu::is_running()` is false, measured), and
+/// (`crate::chip::appcpu::is_running()` is false, measured), and
 /// [`create`] maps a request for it onto `Affinity::Core(1)` because
 /// `MAX_CORES` is 2 — a task pinned to a core that never runs is created
 /// successfully, reports success to the blob, and then sits there. That would
@@ -258,14 +258,14 @@ pub fn for_each_create(mut f: impl FnMut(&Created)) {
 }
 
 #[allow(clippy::declare_interior_mutable_const)]
-const ZERO: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+const ZERO: portable_atomic::AtomicU32 = portable_atomic::AtomicU32::new(0);
 
 /// Times each slot's trampoline has been entered, and returned from.
 ///
 /// A slot created but never entered is a task that was never scheduled, which
 /// is the whole point of the exercise.
-static ENTERED: [core::sync::atomic::AtomicU32; SLOTS] = [ZERO; SLOTS];
-static EXITED: [core::sync::atomic::AtomicU32; SLOTS] = [ZERO; SLOTS];
+static ENTERED: [portable_atomic::AtomicU32; SLOTS] = [ZERO; SLOTS];
+static EXITED: [portable_atomic::AtomicU32; SLOTS] = [ZERO; SLOTS];
 
 /// Entered and exited counts for slot `n`.
 pub fn slot_counts(n: usize) -> (u32, u32) {
@@ -289,7 +289,7 @@ pub fn slot_counts(n: usize) -> (u32, u32) {
 ///
 /// This is evidence-gathering, not a fix, and it is never on in a build
 /// anyone ships. The application sets it and says so in its output.
-static START_DELAY_MS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static START_DELAY_MS: portable_atomic::AtomicU32 = portable_atomic::AtomicU32::new(0);
 
 /// Set the injected delay. See `START_DELAY_MS`.
 pub fn set_start_delay_ms(ms: u32) {
@@ -403,9 +403,12 @@ pub unsafe extern "C" fn create(
     // SAFETY: a register read, and the answer is only used to choose an
     // affinity — a core that starts between here and the spawn costs nothing.
     #[cfg(target_os = "none")]
-    let second_core = unsafe { soc_esp32::appcpu::is_running() };
+    let second_core = unsafe { crate::chip::appcpu::is_running() };
     #[cfg(not(target_os = "none"))]
     let second_core = false;
+    // The S2 Wi-Fi task crossed the kernel's 80% watermark during WPA2.
+    #[cfg(esp32s2)]
+    let stack_depth = stack_depth.max(6144);
     let affinity = affinity_for(core_id, second_core);
     let spawned = dynobj::spawn_task_on(
         task_name,

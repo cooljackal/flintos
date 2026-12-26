@@ -95,7 +95,7 @@ fn map_level(level: u32) -> Option<api::debug::log::Level> {
     }
 }
 
-// **The table is complete on the target: 115 of 115.** There is no hand-kept
+// The table is complete on both targets. There is no hand-kept
 // list here any more, and that is the point of this comment.
 //
 // There used to be one -- `UNIMPLEMENTED`, a `&[(&str, &str)]` of what was
@@ -199,7 +199,7 @@ pub const fn priority_from_freertos(prio: u32) -> hal::types::Priority {
 /// raw register writes on them and a wrong answer there is exactly a
 /// hardware-write that never happens.
 pub mod calls {
-    use core::sync::atomic::{AtomicU32, Ordering};
+    use portable_atomic::{AtomicU32, Ordering};
 
     pub const MALLOC: usize = 0;
     pub const CALLOC: usize = 1;
@@ -688,7 +688,7 @@ unsafe extern "C" fn osi_mutex_unlock(handle: *mut c_void) -> i32 {
 /// hands work to `wifiT`, so if it is ever released from a different task than
 /// took it, the refusal is silent and the mutex stays held forever — which
 /// presents as `esp_wifi_*` never returning, on whatever task calls it next.
-static MUTEX_UNLOCK_FAILED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static MUTEX_UNLOCK_FAILED: portable_atomic::AtomicU32 = portable_atomic::AtomicU32::new(0);
 
 /// How many unlocks have been refused. See `MUTEX_UNLOCK_FAILED`.
 pub fn mutex_unlock_failures() -> u32 {
@@ -826,7 +826,7 @@ unsafe extern "C" fn log_timestamp() -> u32 {
 ///   is already fixed at 80 MHz and there is nothing to hold.
 /// - `_dport_access_stall_other_cpu_start_wrap` / `..._end_wrap` serialise
 ///   DPORT reads against the other core for the ESP32's DPORT/APB erratum.
-///   `soc_esp32::dport::read` already implements the workaround on every
+///   `crate::chip::dport::read` already implements the workaround on every
 ///   read, so the bracketing is redundant here rather than absent.
 ///
 /// They share one body because they share one answer, and a separate empty
@@ -876,12 +876,12 @@ unsafe extern "C" fn wifi_int_restore(_lock: *mut c_void, saved: u32) {
 /// else, which is `RADIO_CLK_WIFI` here.
 #[cfg(target_os = "none")]
 unsafe extern "C" fn wifi_clock_enable() {
-    unsafe { soc_esp32::dport::radio_clock_enable(soc_esp32::dport::RADIO_CLK_WIFI) };
+    unsafe { crate::chip::dport::radio_clock_enable(crate::chip::dport::RADIO_CLK_WIFI) };
 }
 
 #[cfg(target_os = "none")]
 unsafe extern "C" fn wifi_clock_disable() {
-    unsafe { soc_esp32::dport::radio_clock_disable(soc_esp32::dport::RADIO_CLK_WIFI) };
+    unsafe { crate::chip::dport::radio_clock_disable(crate::chip::dport::RADIO_CLK_WIFI) };
 }
 
 // ── The rest of the object model ────────────────────────────────────────────
@@ -1141,7 +1141,7 @@ unsafe extern "C" fn read_mac(mac: *mut u8, kind: u32) -> i32 {
             return INVALID_ARG;
         }
     };
-    let mut base = unsafe { soc_esp32::efuse::base_mac() };
+    let mut base = unsafe { crate::chip::efuse::base_mac() };
     base[5] = base[5].wrapping_add(offset);
     unsafe { core::ptr::copy_nonoverlapping(base.as_ptr(), mac, 6) };
     0
@@ -1150,7 +1150,7 @@ unsafe extern "C" fn read_mac(mac: *mut u8, kind: u32) -> i32 {
 /// `_wifi_reset_mac`. A pulse on the Wi-Fi MAC's reset line.
 #[cfg(target_os = "none")]
 unsafe extern "C" fn wifi_reset_mac() {
-    unsafe { soc_esp32::dport::wifi_mac_reset() };
+    unsafe { crate::chip::dport::wifi_mac_reset() };
 }
 
 // ── Events ──────────────────────────────────────────────────────────────────
@@ -1187,13 +1187,13 @@ unsafe extern "C" fn wifi_reset_mac() {
 /// saves them on the way down; this crate does neither. That only matters if
 /// the driver cycles the PHY at all, and nothing here knew whether it did.
 /// Counted rather than assumed, before writing the restore.
-pub static PHY_ENABLES: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-pub static PHY_DISABLES: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+pub static PHY_ENABLES: portable_atomic::AtomicU32 = portable_atomic::AtomicU32::new(0);
+pub static PHY_DISABLES: portable_atomic::AtomicU32 = portable_atomic::AtomicU32::new(0);
 
 #[cfg(target_os = "none")]
 unsafe extern "C" fn phy_enable() {
     PHY_ENABLES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-    if let Err(e) = unsafe { crate::phy::enable(soc_esp32::dport::RADIO_CLK_WIFI) } {
+    if let Err(e) = unsafe { crate::phy::enable(crate::chip::dport::RADIO_CLK_WIFI) } {
         api::log_error!("radio: the blob asked for the PHY and it failed: {:?}", e);
     }
 }
@@ -1202,7 +1202,7 @@ unsafe extern "C" fn phy_enable() {
 #[cfg(target_os = "none")]
 unsafe extern "C" fn phy_disable() {
     PHY_DISABLES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-    unsafe { crate::phy::disable(soc_esp32::dport::RADIO_CLK_WIFI) };
+    unsafe { crate::phy::disable(crate::chip::dport::RADIO_CLK_WIFI) };
 }
 
 /// `_phy_common_clock_enable`. The bits Wi-Fi and Bluetooth share.
@@ -1211,6 +1211,7 @@ unsafe extern "C" fn phy_disable() {
 /// and no calibration, which is what the blob is asking for when it calls
 /// this rather than the one above.
 #[cfg(target_os = "none")]
+#[cfg(not(esp32s2))]
 unsafe extern "C" fn phy_common_clock_enable() {
     unsafe { crate::phy::common_clock_enable() };
 }
@@ -1220,6 +1221,7 @@ unsafe extern "C" fn phy_common_clock_enable() {
 /// Releases the driver's temporary common-clock reference. The physical-layer
 /// owner and, later, Bluetooth hold independent references to the same gates.
 #[cfg(target_os = "none")]
+#[cfg(not(esp32s2))]
 unsafe extern "C" fn phy_common_clock_disable() {
     unsafe { crate::phy::common_clock_disable() };
 }
@@ -1336,8 +1338,19 @@ pub fn table() -> WifiOsiFuncs {
     {
         t._phy_enable = Some(phy_enable);
         t._phy_disable = Some(phy_disable);
-        t._phy_common_clock_enable = Some(phy_common_clock_enable);
-        t._phy_common_clock_disable = Some(phy_common_clock_disable);
+        #[cfg(not(esp32s2))]
+        {
+            t._phy_common_clock_enable = Some(phy_common_clock_enable);
+            t._phy_common_clock_disable = Some(phy_common_clock_disable);
+        }
+        #[cfg(esp32s2)]
+        {
+            // esp_wifi/esp32s2/esp_adapter.c converts RTC Q19 to Wi-Fi Q12.
+            unsafe extern "C" fn slowclk() -> u32 {
+                unsafe { crate::chip::dport::read(0x3f408054) >> 7 }
+            }
+            t._slowclk_cal_get = Some(slowclk);
+        }
         t._phy_update_country_info = Some(phy_update_country_info);
     }
 
@@ -1481,7 +1494,7 @@ mod by_name {
     #[cfg_attr(target_os = "none", link_section = ".iram1.radio")]
     #[inline(never)]
     pub unsafe extern "C" fn esp_dport_access_reg_read(reg: u32) -> u32 {
-        unsafe { soc_esp32::dport::read(reg) }
+        unsafe { crate::chip::dport::read(reg) }
     }
 
     // ── Logging ─────────────────────────────────────────────────────────────
@@ -1565,7 +1578,7 @@ mod by_name {
         while len < MAX_LOG_STR && unsafe { *s.add(len) } != 0 {
             len += 1;
         }
-        let bytes = unsafe { core::slice::from_raw_parts(s as *const u8, len) };
+        let bytes = unsafe { core::slice::from_raw_parts(s.cast::<u8>(), len) };
         core::str::from_utf8(bytes).ok()
     }
 
@@ -1644,13 +1657,13 @@ mod by_name {
     /// Two cores never share a slot, and a core cannot preempt itself between
     /// the store and the mask, so no lock is needed around it — the mask is
     /// what makes the region exclusive in the first place.
-    static PHY_CS: [core::sync::atomic::AtomicU32; 2] = [
-        core::sync::atomic::AtomicU32::new(0),
-        core::sync::atomic::AtomicU32::new(0),
+    static PHY_CS: [portable_atomic::AtomicU32; 2] = [
+        portable_atomic::AtomicU32::new(0),
+        portable_atomic::AtomicU32::new(0),
     ];
-    static PHY_CS_DEPTH: [core::sync::atomic::AtomicU32; 2] = [
-        core::sync::atomic::AtomicU32::new(0),
-        core::sync::atomic::AtomicU32::new(0),
+    static PHY_CS_DEPTH: [portable_atomic::AtomicU32; 2] = [
+        portable_atomic::AtomicU32::new(0),
+        portable_atomic::AtomicU32::new(0),
     ];
 
     /// # Safety
@@ -1697,7 +1710,7 @@ mod by_name {
     /// The 48-bit RTC counter, in RTC slow-clock ticks.
     ///
     /// The registers, the latch-and-read sequence and the bounded wait are all
-    /// `soc_esp32::rtc`'s -- this file used to carry its own copy of every one
+    /// `crate::chip::rtc`'s -- this file used to carry its own copy of every one
     /// of them, beside a second copy in `arch-xtensa`. Three implementations of
     /// one 48-bit read.
     ///
@@ -1710,7 +1723,7 @@ mod by_name {
     /// Reads RTC_CNTL. Called by the blob.
     #[no_mangle]
     pub unsafe extern "C" fn rtc_time_get() -> u64 {
-        match unsafe { soc_esp32::rtc::counter(100_000) } {
+        match unsafe { crate::chip::rtc::counter(100_000) } {
             Some(t) => t,
             None => {
                 api::log_error!("radio: RTC counter never reported valid");
@@ -1722,7 +1735,7 @@ mod by_name {
     /// The crystal frequency in MHz, as the bootloader recorded it.
     ///
     /// The decode -- duplicated 16-bit halves, esp-idf's ROM-log flag in the
-    /// low bit -- is `soc_esp32::rtc::xtal_freq_mhz`, which returns `None`
+    /// low bit -- is `crate::chip::rtc::xtal_freq_mhz`, which returns `None`
     /// rather than a default when the register holds nothing credible.
     ///
     /// **The fallback is this crate's decision, not the SoC crate's**, which
@@ -1736,13 +1749,13 @@ mod by_name {
     /// Reads one RTC_CNTL register. Called by the blob.
     #[no_mangle]
     pub unsafe extern "C" fn rtc_get_xtal() -> u32 {
-        if let Some(mhz) = unsafe { soc_esp32::rtc::xtal_freq_mhz() } {
+        if let Some(mhz) = unsafe { crate::chip::rtc::xtal_freq_mhz() } {
             return mhz;
         }
         api::log_error!(
             "radio: RTC_XTAL_FREQ_REG holds no crystal this chip has;              falling back to 40 MHz, which a 26 MHz board needs checked"
         );
-        soc_esp32::rtc::XTAL_40_MHZ
+        crate::chip::rtc::XTAL_40_MHZ
     }
 
     // ── RTC clock and sleep entry points ────────────────────────────────
@@ -1841,7 +1854,7 @@ mod by_name {
     #[no_mangle]
     pub unsafe extern "C" fn strncmp(a: *const c_char, b: *const c_char, n: usize) -> c_int {
         for i in 0..n {
-            let (x, y) = unsafe { (*a.add(i) as u8, *b.add(i) as u8) };
+            let (x, y) = unsafe { (*a.cast::<u8>().add(i), *b.cast::<u8>().add(i)) };
             if x != y {
                 return x as c_int - y as c_int;
             }
@@ -1967,8 +1980,8 @@ mod by_name {
             }
         }
         for i in 0..len {
-            let hi = unsafe { *hex.add(i * 2) } as u8;
-            let lo = unsafe { *hex.add(i * 2 + 1) } as u8;
+            let hi = unsafe { *hex.cast::<u8>().add(i * 2) };
+            let lo = unsafe { *hex.cast::<u8>().add(i * 2 + 1) };
             match (nibble(hi), nibble(lo)) {
                 (Some(h), Some(l)) => unsafe { *buf.add(i) = (h << 4) | l },
                 _ => return -1,

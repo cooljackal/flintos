@@ -165,7 +165,7 @@ mod target {
             while api::time::now_us().wrapping_sub(start) < 2 {
                 core::hint::spin_loop();
             }
-            unsafe { (0x3ff75144 as *const u32).read_volatile() }
+            kernel::rng::read_u32()
         }
         fn next_u64(&mut self) -> u64 {
             rand_core::impls::next_u64_via_u32(self)

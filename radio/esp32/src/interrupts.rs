@@ -6,7 +6,7 @@
 //! Three entries in `wifi_osi_funcs_t`, and between them the reason the radio
 //! cannot deliver a packet without this file. esp-idf implements them as
 //! `intr_matrix_set` and `xt_set_interrupt_handler`; FlintOS already has both
-//! halves — `soc_esp32::intr_map` for the crossbar and `kernel::interrupt` for
+//! halves — `crate::chip::intr_map` for the crossbar and `kernel::interrupt` for
 //! the CPU-side mask and dispatch — so what is left is the shape mismatch
 //! between them.
 //!
@@ -73,6 +73,12 @@ fn trampoline<const N: usize>() {
     }
 }
 
+#[cfg(any(esp32s2, test))]
+fn can_share(old: Option<Route>, core: u8, source: u8, num: u8) -> bool {
+    matches!(old, Some(r) if r.connected && r.core == core && r.num == num
+        && matches!(r.source, 0 | 2) && matches!(source, 0 | 2))
+}
+
 /// A route the blob asked for, kept so it can be reported later.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Route {
@@ -123,8 +129,8 @@ pub fn for_each_route(mut f: impl FnMut(Route)) {
 /// increment lowers to an `s32c1i` retry loop, and clobbering the comparand of
 /// an interrupted loop makes it spin forever — see `hal::TaskContext`.
 #[allow(clippy::declare_interior_mutable_const)]
-const ZERO: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-static FIRES: [core::sync::atomic::AtomicU32; CPU_INTS] = [ZERO; CPU_INTS];
+const ZERO: portable_atomic::AtomicU32 = portable_atomic::AtomicU32::new(0);
+static FIRES: [portable_atomic::AtomicU32; CPU_INTS] = [ZERO; CPU_INTS];
 
 /// How many times CPU interrupt `n`'s trampoline has run.
 pub fn fires(n: usize) -> u32 {
@@ -224,7 +230,16 @@ pub unsafe extern "C" fn set_intr(cpu: i32, source: u32, num: u32, _prio: i32) {
         );
         return;
     }
-    // The blob names the CPU input it wants, so this is the explicit-slot form.
+    // The S2 blob maps both Wi-Fi sources (2 then 0) onto one CPU input.
+    // The trampoline is already installed for the second route. Only reuse
+    // a slot successfully claimed by this adapter on the same core.
+    #[cfg(esp32s2)]
+    let shared = ROUTES.with(|r| can_share(r[num as usize], me as u8, source, num));
+    #[cfg(esp32s2)]
+    if shared && unsafe { soc_esp32s2::intr_map::route(source, num) } {
+        ROUTES.with(|r| r[num as usize] = Some(Route { source, num, core: me as u8, connected: true }));
+        return;
+    }
     let result = unsafe { interrupt::connect_at(source, num, TRAMPOLINES[num as usize]) };
     if let Err(e) = result {
         api::log_error!("radio: _set_intr could not route source {} to CPU interrupt {}: {:?}", source, num, e);
@@ -255,6 +270,17 @@ pub unsafe extern "C" fn clear_intr(_source: u32, _num: u32) {}
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn shared_s2_wifi_input_requires_our_live_route() {
+        let route = Route { source: 2, num: 0, core: 0, connected: true };
+        assert!(can_share(Some(route), 0, 0, 0));
+        assert!(!can_share(None, 0, 0, 0));
+        assert!(!can_share(Some(route), 1, 0, 0));
+        assert!(!can_share(Some(route), 0, 1, 0));
+        assert!(!can_share(Some(route), 0, 0, 1));
+        assert!(!can_share(Some(Route { connected: false, ..route }), 0, 0, 0));
+    }
+
     use super::*;
 
     #[test]
@@ -276,8 +302,8 @@ mod tests {
 
     #[test]
     fn a_handler_round_trips_through_the_table() {
-        static SEEN: core::sync::atomic::AtomicUsize =
-            core::sync::atomic::AtomicUsize::new(0);
+        static SEEN: portable_atomic::AtomicUsize =
+            portable_atomic::AtomicUsize::new(0);
         unsafe extern "C" fn h(arg: *mut c_void) {
             SEEN.store(arg as usize, core::sync::atomic::Ordering::SeqCst);
         }
@@ -292,8 +318,8 @@ mod tests {
 
     #[test]
     fn a_null_handler_clears_the_slot() {
-        static FIRED: core::sync::atomic::AtomicBool =
-            core::sync::atomic::AtomicBool::new(false);
+        static FIRED: portable_atomic::AtomicBool =
+            portable_atomic::AtomicBool::new(false);
         unsafe extern "C" fn h(_: *mut c_void) {
             FIRED.store(true, core::sync::atomic::Ordering::SeqCst);
         }

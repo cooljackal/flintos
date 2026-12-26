@@ -60,6 +60,7 @@ pub fn link() {
             let script = script_path("arch/xtensa/esp32s2.ld");
             println!("cargo:rustc-link-arg=-T{}", script.display());
             println!("cargo:rerun-if-changed={}", script.display());
+            blobs::link();
             return;
         }
         Ok("xtensa") => {}

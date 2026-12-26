@@ -135,7 +135,9 @@ ALLOWED = {
     "lib":              LIBS,
     # smoltcp supplies TCP/IP. The ESP32 probe's optional TLS dependencies
     # are checked separately so they cannot enter the default stack.
-    "radio":            {"hal", "api", "kernel", "smoltcp"} | SOCS | LIBS,
+    # On LX7 the same critical-section fallback as the kernel supplies atomic
+    # read-modify-write operations that the processor lacks.
+    "radio":            {"hal", "api", "kernel", "smoltcp", "portable-atomic"} | SOCS | LIBS,
     # The board crate constructs drivers -- it opens a controller and wraps it
     # in a bus -- so it may name the physical and bus drivers, plus hal, api,
     # the soc crates and the libs. It may NOT name `kernel`: a board is a pin
@@ -165,7 +167,7 @@ DESCRIBE = {
     "drivers/bus":      "api and lib/ crates",
     "drivers/logical":  "api and lib/ crates",
     "lib":              "other lib/ crates only",
-    "radio":            "hal, api, kernel, smoltcp, soc/ and lib/ crates",
+    "radio":            "hal, api, kernel, smoltcp, portable-atomic, soc/ and lib/ crates",
     "board":            "hal, api, soc/, drivers/physical, drivers/bus, lib/ crates and the axp192 PMIC driver",
     "apps/examples":    "hal, api, board, kernel, drivers/bus, drivers/logical and lib/ crates",
 }
