@@ -139,6 +139,7 @@ pub fn signal_index(signal: Signal) -> Option<u32> {
         Signal::I2sTxWs => 25, // I2S0O_WS_OUT_IDX
         Signal::I2sTxData => 163,
         Signal::I2sRxData => 155,
+        Signal::I2sRxWs => 28, // I2S0I_WS_OUT_IDX
 
         _ => return None,
     })

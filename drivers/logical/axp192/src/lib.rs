@@ -72,6 +72,8 @@ const REG_IRQ_STATUS_3: u8 = 0x46;
 /// ADC enable 1: bit 7 battery voltage, bit 6 battery current.
 const REG_ADC_ENABLE_1: u8 = 0x82;
 
+const REG_GPIO0_FUNCTION: u8 = 0x90;
+const REG_GPIO0_VOLTAGE: u8 = 0x91;
 const REG_GPIO1_FUNCTION: u8 = 0x92;
 const REG_GPIO2_FUNCTION: u8 = 0x93;
 const REG_PWM1_DIVIDER: u8 = 0x98;
@@ -253,6 +255,18 @@ pub struct Axp192<'a> {
 }
 
 impl<'a> Axp192<'a> {
+    /// Select the 2.8 V GPIO0 LDO or release it to floating mode.
+    /// The StickC microphone uses this supply, separate from MCU GPIO0.
+    pub fn gpio0_ldo_2v8(&self, on: bool) -> AxpResult<()> {
+        if on {
+            let voltage = self.bus.read_reg(REG_GPIO0_VOLTAGE)?;
+            self.bus.write_reg(REG_GPIO0_VOLTAGE, (voltage & 15) | 0xa0)?;
+        }
+        let cfg = self.bus.read_reg(REG_GPIO0_FUNCTION)?;
+        self.bus.write_reg(REG_GPIO0_FUNCTION, (cfg & !7) | if on { 2 } else { 7 })?;
+        Ok(())
+    }
+
     /// Wrap a bus handle addressed to the AXP192.
     ///
     /// Takes anything that converts into a [`BusHandle`], so a caller passes a
@@ -670,6 +684,15 @@ mod tests {
         let absent = api::testing::RegBus::new(&[(1, 0)]);
         assert_eq!(Axp192::new(&absent).battery().unwrap(), None);
         assert_eq!(absent.reads(), [1]);
+    }
+
+    #[test]
+    fn microphone_voltage_precedes_enable_and_preserves_other_bits() {
+        let bus = api::testing::RegBus::new(&[(0x90, 0x87), (0x91, 0x05)]);
+        let pmic = Axp192::new(&bus);
+        pmic.gpio0_ldo_2v8(true).unwrap();
+        pmic.gpio0_ldo_2v8(false).unwrap();
+        assert_eq!(bus.writes(), [(0x91, 0xa5), (0x90, 0x82), (0x90, 0x87)]);
     }
 
     #[test]

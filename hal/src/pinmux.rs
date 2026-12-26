@@ -78,6 +78,8 @@ pub enum Signal {
     I2sTxWs,
     /// I2S serial data in, input.
     I2sRxData,
+    /// I2S0 receive word select output, also the PDM microphone clock.
+    I2sRxWs,
 }
 
 impl Signal {
@@ -104,7 +106,7 @@ impl Signal {
             | Signal::PwmOut(n) => *n,
             // Single-instance controllers.
             Signal::CanTx | Signal::CanRx | Signal::I2sTxData | Signal::I2sRxData
-            | Signal::I2sTxBck | Signal::I2sTxWs => 0,
+            | Signal::I2sTxBck | Signal::I2sTxWs | Signal::I2sRxWs => 0,
         }
     }
 
@@ -131,7 +133,8 @@ impl Signal {
             | Signal::CanTx
             | Signal::I2sTxData
             | Signal::I2sTxBck
-            | Signal::I2sTxWs => SignalDirection::Output,
+            | Signal::I2sTxWs
+            | Signal::I2sRxWs => SignalDirection::Output,
             Signal::UartRx(_)
             | Signal::UartCts(_)
             | Signal::SpiMiso(_)

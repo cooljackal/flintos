@@ -43,6 +43,8 @@ fn run() {
         }
     }
     api::log_info!("LED pad passed 3 cycles; press front A or side B");
+    #[cfg(feature = "mic-test")]
+    microphone();
     let mut last = None;
     loop {
         let (a, b, _) = controls().expect("buttons");
@@ -51,7 +53,29 @@ fn run() {
         if (a, b) == (a2, b2) && last != Some((a, b)) {
             red_led(a || b).expect("LED");
             api::log_info!("buttons pressed A={} B={}", a, b);
+            #[cfg(feature = "mic-test")]
+            if a && !last.is_some_and(|(before, _)| before) {
+                microphone();
+            }
             last = Some((a, b));
+        }
+    }
+}
+
+#[cfg(feature = "mic-test")]
+fn microphone() {
+    let mut peaks = [[0u16; 2]; 32];
+    let start = api::time::now_us();
+    let result = board::active::microphone::measure(|i, v| peaks[i - 1] = v);
+    api::log_info!(
+        "mic result={:?} elapsed_us={}",
+        result,
+        api::time::now_us() - start
+    );
+    if result.is_ok() {
+        for (i, group) in peaks.chunks_exact(4).enumerate() {
+            let levels = core::array::from_fn::<_, 4, _>(|j| group[j][0].max(group[j][1]));
+            api::log_info!("mic group={} spans={:?}", i, levels);
         }
     }
 }

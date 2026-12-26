@@ -602,7 +602,7 @@ check-all: check-xtensa-isolation ## Full check including Xtensa and ARM archite
 			--features "kernel/$(ATOM_BOARD),kernel/debug-level-1" || exit 1; \
 	done
 	$(ESP_CARGO) check --target $(LX6_TARGET) -Z build-std=core,compiler_builtins \
-		-p imu -p rtc -p battery -p stickprobe --no-default-features --features kernel/board-m5-stickc,kernel/debug-level-1
+		-p imu -p rtc -p battery -p stickprobe --no-default-features --features kernel/board-m5-stickc,kernel/debug-level-1,stickprobe/mic-test
 	@for a in $(CORE2_APPS); do \
 		echo "== $$a ($(CORE2_BOARD))"; \
 		$(ESP_CARGO) check --target $(LX6_TARGET) -Z build-std=core,compiler_builtins \

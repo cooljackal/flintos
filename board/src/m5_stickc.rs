@@ -2,6 +2,7 @@
 //! M5Stack StickC, ESP32-PICO-D4. Internal wiring follows the StickC
 //! pin map at https://docs.m5stack.com/en/core/StickC. The Plus2 uses
 //! different power and GPIO wiring and must not use this manifest.
+pub mod microphone;
 use hal::bus::*;
 use soc_esp32::{addr, I2cCtrl, I2cPort};
 

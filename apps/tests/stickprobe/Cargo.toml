@@ -21,4 +21,5 @@ board = { path = "../../../board" }
 build = { path = "../../../tools/build" }
 
 [features]
+mic-test = []
 default = ["kernel/debug-level-1"]

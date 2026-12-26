@@ -52,6 +52,8 @@
 
 #![no_std]
 
+mod pdm;
+pub use pdm::{PdmRx, PdmStorage};
 mod transmit;
 pub use transmit::{I2sTx, TxStorage};
 
