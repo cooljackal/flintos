@@ -78,6 +78,8 @@ pub mod m5_atom_matrix;
 
 #[cfg(feature = "board-m5-core2")]
 pub mod m5_core2;
+#[cfg(feature = "board-m5-stickc")]
+pub mod m5_stickc;
 
 /// The Esp32 DMA-backed display transport, for boards with an SPI TFT.
 #[cfg(feature = "esp32-drivers")]
@@ -131,6 +133,7 @@ compile_error!(
      	board-esp32-devkitc     ESP32-DevKitC / WROOM-32   (verified on hardware)
      	board-m5-atom-matrix    M5Stack Atom Matrix        (verified on hardware)
      	board-m5-atom-lite      M5Stack Atom Lite          (verified on hardware)
+        board-m5-stickc         M5Stack StickC (ESP32-PICO-D4)
      	board-m5-core2          M5Stack Core2              (bring-up in progress)
      	board-esp32-wrover      ESP32-WROVER               (never flashed)
      	board-wio-rp2040-mini   Seeed Wio RP2040 Mini      (verified on hardware)
@@ -165,6 +168,7 @@ const SELECTED: usize = cfg!(feature = "board-esp32s2") as usize
     + cfg!(feature = "board-m5-atom-lite") as usize
     + cfg!(feature = "board-m5-atom-matrix") as usize
     + cfg!(feature = "board-m5-core2") as usize
+    + cfg!(feature = "board-m5-stickc") as usize
     + cfg!(feature = "board-wio-rp2040-mini") as usize
     + cfg!(feature = "board-raspberry-pi-pico") as usize
     + cfg!(feature = "board-pico-ext-led") as usize
@@ -178,7 +182,7 @@ const _: () = assert!(
      the wrong pin/IRQ/bus map. Build with \
      `--no-default-features --features <one-board>`, one of: \
      board-esp32-devkitc, board-m5-atom-matrix, board-m5-atom-lite, \
-     board-m5-core2, board-esp32-wrover, board-wio-rp2040-mini, \
+     board-m5-core2, board-m5-stickc, board-esp32-wrover, board-wio-rp2040-mini, \
      board-raspberry-pi-pico."
 );
 
@@ -215,6 +219,8 @@ pub use m5_atom_matrix as active;
 
 #[cfg(feature = "board-m5-core2")]
 pub use m5_core2 as active;
+#[cfg(feature = "board-m5-stickc")]
+pub use m5_stickc as active;
 
 #[cfg(feature = "board-wio-rp2040-mini")]
 pub use wio_rp2040_mini as active;

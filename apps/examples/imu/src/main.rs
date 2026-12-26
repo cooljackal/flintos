@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Reads the M5Stack Atom Matrix's onboard IMU over I²C.
+//! Reads the board's onboard IMU over I²C.
 //!
 //! **The first thing in this tree assembled through all three driver layers.**
 //! `bme280` and `ssd1306` have existed for months and are constructed nowhere
@@ -42,11 +42,10 @@ use mpu6886::Mpu6886;
 // The board is selected with `--features kernel/board-...` now, not an
 // application feature, so this guard keys on the *fact* the app needs -- that
 // the board declares an onboard IMU -- rather than on a board name or a feature
-// this crate no longer declares. Only the Atom Matrix sets `BOARD.imu`, and it
-// is the only board that fits one; this fires on any other board and says why.
+// this crate no longer declares.
 const _: () = assert!(
     manifest::BOARD.imu.is_some(),
-    "`imu` reads an onboard IMU, and only the M5Stack Atom Matrix declares one.\n\n\
+    "`imu` reads an onboard IMU, but this board declares none.\n\n\
      \tmake flash APP=imu BOARD=board-m5-atom-matrix\n\n\
      The Atom Lite has no IMU. To run this elsewhere, give that board's manifest \
      an `imu: Some(I2cAttachment {{ .. }})` in its `BOARD`."

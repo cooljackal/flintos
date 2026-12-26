@@ -373,6 +373,7 @@ No board selected, and there is no default.
     board-raspberry-pi-pico Raspberry Pi Pico           connected
     board-m5-atom-matrix    M5Stack Atom Matrix        verified on hardware
     board-m5-atom-lite      M5Stack Atom Lite          verified on hardware
+    board-m5-stickc         M5Stack StickC (ESP32-PICO-D4)
     board-m5-core2          M5Stack Core2              bring-up in progress
     board-esp32-wrover      ESP32-WROVER               never flashed
 
@@ -600,6 +601,8 @@ check-all: check-xtensa-isolation ## Full check including Xtensa and ARM archite
 			-p $$a --no-default-features \
 			--features "kernel/$(ATOM_BOARD),kernel/debug-level-1" || exit 1; \
 	done
+	$(ESP_CARGO) check --target $(LX6_TARGET) -Z build-std=core,compiler_builtins \
+		-p imu -p rtc -p battery --no-default-features --features kernel/board-m5-stickc,kernel/debug-level-1
 	@for a in $(CORE2_APPS); do \
 		echo "== $$a ($(CORE2_BOARD))"; \
 		$(ESP_CARGO) check --target $(LX6_TARGET) -Z build-std=core,compiler_builtins \
@@ -721,7 +724,7 @@ endif
 # every other manifest unchecked -- which is how a pin or a panel layout stays
 # wrong until someone flashes it.
 ARM_BOARDS := $(RP2040_BOARDS)
-BOARDS := board-esp32-wrover board-esp32-devkitc board-m5-atom-lite board-m5-atom-matrix board-m5-core2 board-esp32s2 $(ARM_BOARDS)
+BOARDS := board-esp32-wrover board-esp32-devkitc board-m5-atom-lite board-m5-atom-matrix board-m5-core2 board-m5-stickc board-esp32s2 $(ARM_BOARDS)
 
 .PHONY: test-boards
 test-boards: ## Run each board manifest's invariant tests, one board at a time
