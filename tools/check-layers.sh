@@ -194,10 +194,11 @@ for pkg in meta["packages"]:
         # layer concern.
         if dep["kind"] in ("dev", "build"):
             continue
+        # The experimental station backend uses Xarxa.
         # #131 uses embedded-tls's transport, RNG and verifier traits.
         # Scope these exceptions to optional dependencies in this one crate.
         if pkg["name"] == "radio-esp32" and dep["optional"] and dep["name"] in {
-            "embedded-io", "embedded-tls", "rand_core", "p256", "sha2"
+            "xarxa", "embedded-io", "embedded-tls", "rand_core", "p256", "sha2"
         }:
             continue
         if dep["name"] not in allowed:

@@ -39,6 +39,10 @@ for board in board-esp32s2 board-m5-core2; do
     soak=$(plan build BOARD="$board" APP=wificonnect EXTRA_FEATURES=soak)
     require "$soak" '--release'
     require "$soak" '/release/wificonnect'
+    candidate=$(plan build BOARD="$board" APP=wificonnect EXTRA_FEATURES=xarxa,https)
+    require "$candidate" '--release'
+    require "$candidate" '/release/wificonnect'
+    require "$candidate" 'xarxa,https'
 done
 legacy=$(plan build BOARD=board-esp32s2 APP=demo EXTRA_FEATURES=self-test)
 require "$legacy" '-p s2-selftest'

@@ -190,7 +190,7 @@ mod target {
         }
     }
     pub(crate) fn get(
-        stream: Stream<'_, '_>,
+        stream: impl Read<Error = ErrorKind> + Write<Error = ErrorKind>,
         req: &[u8],
         resp: &mut [u8],
     ) -> Result<usize, &'static str> {

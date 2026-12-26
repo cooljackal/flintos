@@ -31,7 +31,7 @@ kernel::flint_app!(main, abi = 2);
 fn main() {
     Task::new("wificonnect", run)
         .priority(Priority::Normal(2))
-        .stack(if cfg!(feature = "https") { 32768 } else { 16384 })
+        .stack(if cfg!(any(feature = "https", feature = "xarxa")) { 32768 } else { 16384 })
         .spawn().expect("network task stack");
 }
 
@@ -89,6 +89,16 @@ fn run() {
         channel: None,
     };
     use hal::wifi::StationState;
+    #[cfg(feature = "xarxa")]
+    let mut resources = radio_esp32::net::experimental::Resources::station();
+    #[cfg(feature = "xarxa")]
+    let mut client = match radio_esp32::net::experimental::Client::new(&mut resources) {
+        Ok(c) => c,
+        Err(e) => {
+            api::log_error!("[xarxa] {}", e);
+            task::exit();
+        }
+    };
     let mut retry = radio_esp32::station::Backoff::default();
     #[cfg(feature = "recovery-test")]
     let mut exercise = true;
@@ -131,9 +141,11 @@ fn run() {
                     rx, tx, radio_esp32::events::dropped());
                 true
             };
-            #[cfg(feature = "https")]
+            #[cfg(feature = "xarxa")]
+            let result = client.service(keep);
+            #[cfg(all(feature = "https", not(feature = "xarxa")))]
             let result = radio_esp32::net::https_service(45_000, keep);
-            #[cfg(not(feature = "https"))]
+            #[cfg(not(any(feature = "https", feature = "xarxa")))]
             let result = radio_esp32::net::dns_tcp_service("example.com", 80, 20_000, keep);
             if let Err(e) = result {
                 api::log_warn!("[retry] service ended: {}", e);

@@ -43,6 +43,9 @@ use smoltcp::time::Instant;
 /// FCS excluded (the MAC appends and strips the FCS). 14-byte header + 1500 MTU.
 pub const MTU: usize = 1514;
 
+#[cfg(all(feature = "xarxa", any(test, target_os = "none")))]
+pub mod experimental;
+
 /// How many received frames the queue holds before it refuses new frames. Sized
 /// to ride out a poll interval's worth of arrivals without stalling the MAC;
 /// one slot is reserved to distinguish full from empty. Storage is static.

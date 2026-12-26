@@ -39,6 +39,7 @@ kvstore = { path = "../../lib/kvstore" }
 # any size in a tiered crate, so `tools/check-layers.sh` names it explicitly.
 # Pinned exact, as every external dependency in this tree is; 0.12.0 is the
 # newest release whose MSRV is within the workspace's `rust-version`.
+xarxa = { version = "=0.15.0", optional = true, default-features = false, features = ["medium-ethernet", "ipv4", "dhcpv4", "dns", "tcp", "udp", "iface-count-1", "tcp-socket-count-1", "udp-socket-count-1"] }
 smoltcp = { version = "=0.12.0", default-features = false, features = [
     "medium-ethernet",
     "proto-ipv4",
@@ -64,6 +65,7 @@ soc-esp32 = { path = "../../soc/esp32" }
 soc-esp32s2 = { path = "../../soc/esp32s2", features = ["radio-clock"] }
 
 [features]
+xarxa = ["dep:xarxa"]
 short-lease = []
 soak = ["https"]
 loss-test = []

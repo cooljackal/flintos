@@ -72,3 +72,15 @@ both captures passed the checker with zero queue drops, transmit errors
 or lost events. The smallest sampled largest free blocks were 113,840 bytes
 (Core2) and 84,752 bytes (S2). The captures did not identify the dropped
 frames. These runs do not prove what caused the difference.
+
+## Experimental Xarxa backend
+
+Set `EXTRA_FEATURES=xarxa` for HTTP or `EXTRA_FEATURES=xarxa,https` for
+the pinned HTTPS probe. Both select a release build. The `wificonnect`
+app selects the backend at compile time. The station, Ethernet frame queue,
+TLS verifier, credentials and retry policy are shared. The optional
+[Xarxa](https://github.com/embassy-rs/xarxa) 0.15.0 backend uses one
+interface, one TCP socket and one DNS socket. Its four-packet pool is
+allocated once from internal memory and retained across reconnects.
+The experimental app uses a 32 KiB task stack even for plain HTTP.
+The default backend remains smoltcp.
