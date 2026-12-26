@@ -77,6 +77,11 @@ unsafe impl<T: Sync> Sync for Once<T> {}
 
 impl<T> Once<T> {
     /// An empty cell.
+    ///
+    /// ```no_run
+    /// static BAUD: api::Once<u32> = api::Once::new();
+    /// assert!(BAUD.get().is_none());
+    /// ```
     pub const fn new() -> Self {
         Self {
             state: AtomicU8::new(EMPTY),
@@ -92,6 +97,11 @@ impl<T> Once<T> {
     /// it right now. A second initialisation is a program bug — two pieces of
     /// code both think they own the resource — and silently keeping either
     /// value would hide it.
+    ///
+    /// ```no_run
+    /// static BAUD: api::Once<u32> = api::Once::new();
+    /// let baud = BAUD.init(115_200);
+    /// ```
     pub fn init(&'static self, value: T) -> &'static T {
         match self.get_or_try_init(|| Ok::<T, core::convert::Infallible>(value)) {
             Ok(v) => v,
@@ -100,6 +110,11 @@ impl<T> Once<T> {
     }
 
     /// The stored value, or `None` if nothing has been stored yet.
+    ///
+    /// ```no_run
+    /// static BAUD: api::Once<u32> = api::Once::new();
+    /// let baud = BAUD.get().copied().unwrap_or(9_600);
+    /// ```
     pub fn get(&'static self) -> Option<&'static T> {
         if self.state.load(Ordering::Acquire) == READY {
             // SAFETY: READY was observed with Acquire, pairing with the
@@ -122,6 +137,11 @@ impl<T> Once<T> {
     /// another caller — see [`init`](Self::init). `get_or_try_init` is for
     /// "initialise unless I already did"; reaching it from two places at once
     /// is the bug it exists to surface.
+    ///
+    /// ```no_run
+    /// static BAUD: api::Once<u32> = api::Once::new();
+    /// let baud = BAUD.get_or_try_init(|| "115200".parse::<u32>());
+    /// ```
     pub fn get_or_try_init<E>(
         &'static self,
         f: impl FnOnce() -> Result<T, E>,
@@ -200,6 +220,11 @@ impl Drop for ReleaseCell<'_> {
 
 impl<T> CsCell<T> {
     /// Wrap `value`.
+    ///
+    /// ```no_run
+    /// static EDGES: api::CsCell<u32> = api::CsCell::new(0);
+    /// EDGES.with(|n| *n += 1);
+    /// ```
     pub const fn new(value: T) -> Self {
         Self {
             owner: AtomicU8::new(UNOWNED),
@@ -208,6 +233,11 @@ impl<T> CsCell<T> {
     }
 
     /// Run `f` exclusively with interrupts masked. Panics on recursive access.
+    ///
+    /// ```no_run
+    /// static EDGES: api::CsCell<u32> = api::CsCell::new(0);
+    /// let count = EDGES.with(core::mem::take);
+    /// ```
     pub fn with<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
         let _cs = CriticalSection::enter();
         #[cfg(not(test))]

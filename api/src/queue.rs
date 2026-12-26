@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Pass fixed-size messages between tasks without allocating. Use [`Queue::send_isr`]
+//! from an interrupt and [`recv`] in the consumer task. For shared mutable state
+//! that stays in place, see [mutexes](https://flintos.dev/api/api/mutex/).
+//!
 //! Bounded typed message queue.
 //!
 //! `Queue<T, N>` is a lock-free bounded ring safe for **multiple producers and
@@ -65,6 +69,12 @@ impl<T, const N: usize> Default for Queue<T, N> {
 
 impl<T, const N: usize> Queue<T, N> {
     /// Create a new, empty queue. `N` must be >= 1.
+    ///
+    /// ```rust
+    /// use api::queue::{self, Queue};
+    /// static EVENTS: Queue<u8, 8> = Queue::new();
+    /// assert_eq!(EVENTS.capacity(), 8);
+    /// ```
     pub const fn new() -> Self {
         Self {
             slots: [const { UnsafeCell::new(MaybeUninit::uninit()) }; N],
@@ -100,6 +110,14 @@ impl<T, const N: usize> Queue<T, N> {
     /// yet (a consumer has claimed it but not finished reading, item 4). We
     /// never spin waiting for that to resolve: `send_isr` must stay
     /// non-blocking even when it's the ISR that interrupted the reader.
+    ///
+    /// ```no_run
+    /// use api::queue::{self, Queue};
+    /// static EVENTS: Queue<u8, 8> = Queue::new();
+    /// if let Err(event) = EVENTS.try_send(7) {
+    ///     api::log_warn!("dropped {}", event);
+    /// }
+    /// ```
     pub fn try_send(&self, msg: T) -> Result<(), T> {
         // Bounds the "won the slot, lost the position CAS" retry below.
         // That branch is provably unreachable under this queue's actual
@@ -152,6 +170,14 @@ impl<T, const N: usize> Queue<T, N> {
     }
 
     /// Try to receive a message without blocking.
+    ///
+    /// ```no_run
+    /// use api::queue::{self, Queue};
+    /// static EVENTS: Queue<u8, 8> = Queue::new();
+    /// while let Ok(event) = EVENTS.try_recv() {
+    ///     api::log_info!("event {}", event);
+    /// }
+    /// ```
     pub fn try_recv(&self) -> Result<T, RecvError> {
         // See the matching comment in `try_send`.
         let mut retries_left = N + 1;
@@ -212,6 +238,14 @@ impl<T, const N: usize> Queue<T, N> {
     /// `try_send`: the message landed in the ring and nothing woke the task
     /// waiting for it, so a driver task blocked in `recv(&Q, u32::MAX)` stayed
     /// blocked forever with its data sitting in the queue.
+    ///
+    /// ```no_run
+    /// use api::queue::{self, Queue};
+    /// static EVENTS: Queue<u8, 8> = Queue::new();
+    /// fn button_irq() {
+    ///     let _ = EVENTS.send_isr(1); // Coalesce presses when full.
+    /// }
+    /// ```
     pub fn send_isr(&self, msg: T) -> Result<(), T> {
         self.try_send(msg)?;
         wake_receiver(self.addr());
@@ -219,12 +253,23 @@ impl<T, const N: usize> Queue<T, N> {
     }
 
     /// Approximate number of messages currently queued.
+    ///
+    /// ```no_run
+    /// use api::queue::{self, Queue};
+    /// static EVENTS: Queue<u8, 8> = Queue::new();
+    /// let pending = EVENTS.depth();
+    /// ```
     pub fn depth(&self) -> u32 {
         let t = self.tail.load(Ordering::Relaxed);
         let h = self.head.load(Ordering::Relaxed);
         Self::distance(t, h).min(N) as u32
     }
 
+    /// ```rust
+    /// use api::queue::{self, Queue};
+    /// static EVENTS: Queue<u8, 8> = Queue::new();
+    /// assert_eq!(EVENTS.capacity(), 8);
+    /// ```
     pub const fn capacity(&self) -> u32 {
         N as u32
     }
@@ -302,6 +347,12 @@ impl Deadline {
 
 /// Send with timeout. `timeout_ms == 0` is non-blocking; `u32::MAX` waits
 /// forever. Blocks via the kernel waiter list when the queue is full.
+///
+/// ```no_run
+/// use api::queue::{self, Queue};
+/// static EVENTS: Queue<u8, 8> = Queue::new();
+/// let queued = queue::send(&EVENTS, 7, 50).is_ok();
+/// ```
 pub fn send<T, const N: usize>(
     q: &Queue<T, N>,
     msg: T,
@@ -345,6 +396,14 @@ pub fn send<T, const N: usize>(
 
 /// Receive with timeout. `timeout_ms == 0` is non-blocking; `u32::MAX` waits
 /// forever. Blocks via the kernel waiter list when the queue is empty.
+///
+/// ```no_run
+/// use api::queue::{self, Queue};
+/// static EVENTS: Queue<u8, 8> = Queue::new();
+/// if let Ok(event) = queue::recv(&EVENTS, 50) {
+///     api::log_info!("event {}", event);
+/// }
+/// ```
 pub fn recv<T, const N: usize>(q: &Queue<T, N>, timeout_ms: u32) -> Result<T, RecvError> {
     if let Ok(m) = q.try_recv() {
         wake_sender(q.addr());
@@ -375,6 +434,12 @@ pub fn recv<T, const N: usize>(q: &Queue<T, N>, timeout_ms: u32) -> Result<T, Re
 }
 
 /// Current depth (free function mirror used by demos).
+///
+/// ```no_run
+/// use api::queue::{self, Queue};
+/// static EVENTS: Queue<u8, 8> = Queue::new();
+/// let pending = queue::depth(&EVENTS);
+/// ```
 pub fn depth<T, const N: usize>(q: &Queue<T, N>) -> u32 {
     q.depth()
 }

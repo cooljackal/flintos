@@ -19,6 +19,12 @@ use crate::hmac::hmac_sha1;
 ///
 /// Fills `out` with as many derived bytes as it is long, running `iterations`
 /// of HMAC-SHA1 per 20-byte output block. `iterations` must be at least 1.
+///
+/// ```rust
+/// let mut key = [0; 32];
+/// crypto::pbkdf2_sha1(b"test password", b"lab", 4096, &mut key);
+/// assert_eq!(key, crypto::wpa_psk(b"test password", b"lab"));
+/// ```
 pub fn pbkdf2_sha1(password: &[u8], salt: &[u8], iterations: u32, out: &mut [u8]) {
     assert!(iterations >= 1);
     const HLEN: usize = 20;
@@ -50,6 +56,10 @@ pub fn pbkdf2_sha1(password: &[u8], salt: &[u8], iterations: u32, out: &mut [u8]
 /// The one call the supplicant makes to turn what the user typed into the key
 /// the handshake proves knowledge of. SSID is the salt exactly as given —
 /// bytes, not a string, because an SSID is not required to be UTF-8.
+///
+/// ```rust
+/// let pmk = crypto::wpa_psk(b"test password", b"lab");
+/// ```
 pub fn wpa_psk(passphrase: &[u8], ssid: &[u8]) -> [u8; 32] {
     let mut pmk = [0u8; 32];
     pbkdf2_sha1(passphrase, ssid, 4096, &mut pmk);

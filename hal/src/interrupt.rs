@@ -16,6 +16,11 @@ pub struct CpuInt(pub u8);
 
 impl CpuInt {
     /// The raw input number, for a register that wants it.
+    ///
+    /// ```rust
+    /// use hal::interrupt::*;
+    /// assert_eq!(CpuInt(5).number(), 5);
+    /// ```
     pub const fn number(self) -> u8 {
         self.0
     }

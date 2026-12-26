@@ -30,7 +30,7 @@
 //! only once the whole element has validated — a truncated or malformed element
 //! returns `None` and never leaves half-trusted security state behind.
 
-/// esp-idf public `WIFI_CIPHER_TYPE_*` — what the cipher fields hold.
+/// Interpret a parsed cipher field using the ESP-IDF `WIFI_CIPHER_TYPE_*` values.
 pub mod cipher {
     pub const NONE: u32 = 0;
     pub const WEP40: u32 = 1;
@@ -42,7 +42,7 @@ pub mod cipher {
     pub const UNKNOWN: u32 = 12;
 }
 
-/// Internal `WPA_KEY_MGMT_*` bitmask — what `key_mgmt` holds.
+/// Check which authentication methods the network offers by testing bits in `key_mgmt`.
 pub mod akm {
     pub const IEEE8021X: u32 = 1 << 0;
     pub const PSK: u32 = 1 << 1;
@@ -50,7 +50,7 @@ pub mod akm {
     pub const SAE: u32 = 1 << 10;
 }
 
-/// Internal `WPA_PROTO_*`.
+/// Identify the security protocol advertised by the network from the parsed protocol flags.
 pub mod proto {
     pub const WPA: u32 = 1 << 0;
     pub const RSN: u32 = 1 << 1;
@@ -163,6 +163,12 @@ fn le16(buf: &[u8], off: usize) -> Option<u16> {
 /// Parse an RSN (id 48) or WPA (id 221) information element into a
 /// [`SecurityInfo`]. `ie` starts at the element id. `None` if it is neither, or
 /// is malformed or truncated.
+///
+/// ```no_run
+/// fn inspect(bytes: &[u8]) {
+///     let security = wpa::rsn::parse(bytes);
+/// }
+/// ```
 pub fn parse(ie: &[u8]) -> Option<SecurityInfo> {
     if ie.len() < 2 {
         return None;

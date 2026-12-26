@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Use [`Bm8563`] to keep calendar time across resets. Supply the addressed
+//! I²C device, then read or set all calendar fields together.
+//!
 //! BM8563 calendar at I2C address 0x51. As in M5Unified's PCF8563_Class,
 //! century bit set means 19xx. Read all seven registers together so that
 //! the seconds cannot roll over between individual fields.
@@ -64,10 +67,20 @@ impl DateTime {
 
 pub struct Bm8563<'a>(BusHandle<'a>);
 impl<'a> Bm8563<'a> {
+    /// ```no_run
+    /// fn example(bus: api::BusHandle<'_>) {
+    ///     let device = bm8563::Bm8563::new(bus);
+    /// }
+    /// ```
     pub fn new(bus: impl Into<BusHandle<'a>>) -> Self {
         Self(bus.into())
     }
 
+    /// ```no_run
+    /// fn example(device: &bm8563::Bm8563<'_>) {
+    ///     let time = device.read().unwrap();
+    /// }
+    /// ```
     pub fn read(&self) -> Result<DateTime, Error> {
         let mut b = [0; 7];
         self.0.read_regs(2, &mut b).map_err(Error::Bus)?;
@@ -87,6 +100,12 @@ impl<'a> Bm8563<'a> {
     }
 
     /// Set all calendar fields together, clearing VL without touching alarms or timers.
+    ///
+    /// ```no_run
+    /// fn example(device: &bm8563::Bm8563<'_>, time: bm8563::DateTime) {
+    ///     device.set(time).unwrap();
+    /// }
+    /// ```
     pub fn set(&self, time: DateTime) -> Result<(), Error> {
         let t = time.checked()?;
         self.0

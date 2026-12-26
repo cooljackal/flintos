@@ -14,12 +14,33 @@ use crate::types::*;
 /// Manages the hardware MPU regions for task isolation.
 pub trait MpuManager {
     /// Configure one MPU region at the given index.
+    ///
+    /// ```no_run
+    /// use hal::mpu::*;
+    /// fn example<T: MpuManager>(region: &hal::types::RegionDescriptor) {
+    ///     T::configure_region(0, region);
+    /// }
+    /// ```
     fn configure_region(index: u8, desc: &RegionDescriptor);
 
     /// Activate the set of regions belonging to a task.
+    ///
+    /// ```no_run
+    /// use hal::mpu::*;
+    /// fn example<T: MpuManager>(task: &TaskDescriptor) {
+    ///     T::activate_task_regions(task);
+    /// }
+    /// ```
     fn activate_task_regions(task: &TaskDescriptor);
 
     /// Clear all user-mode regions (enter kernel mode).
+    ///
+    /// ```no_run
+    /// use hal::mpu::*;
+    /// fn example<T: MpuManager>() {
+    ///     T::clear_user_regions();
+    /// }
+    /// ```
     fn clear_user_regions();
 }
 

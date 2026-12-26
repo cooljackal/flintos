@@ -25,9 +25,23 @@ pub trait NorFlash {
     const SECTOR_SIZE: u32;
 
     /// The region's length in bytes.
+    ///
+    /// ```no_run
+    /// use hal::flash::*;
+    /// fn example(store: &impl NorFlash) {
+    ///     let bytes = store.len();
+    /// }
+    /// ```
     fn len(&self) -> u32;
 
     /// Whether the region is empty (length zero).
+    ///
+    /// ```no_run
+    /// use hal::flash::*;
+    /// fn example(store: &impl NorFlash) {
+    ///     let empty = store.is_empty();
+    /// }
+    /// ```
     fn is_empty(&self) -> bool {
         self.len() == 0
     }
@@ -36,17 +50,44 @@ pub trait NorFlash {
     ///
     /// # Safety
     /// See the trait note: may run with the cache off.
+    ///
+    /// ```no_run
+    /// use hal::flash::*;
+    /// // Safety: exclusive access to a dedicated, erased test partition of at least one word.
+    /// unsafe fn example(store: &impl NorFlash) {
+    ///     let result = unsafe { store.read(0, &mut [0u32; 1]) };
+    ///     assert!(result.is_ok());
+    /// }
+    /// ```
     unsafe fn read(&self, offset: u32, out: &mut [u32]) -> Result<(), Self::Error>;
 
     /// Write `data` starting at byte `offset` (word-aligned).
     ///
     /// # Safety
     /// See the trait note.
+    ///
+    /// ```no_run
+    /// use hal::flash::*;
+    /// // Safety: exclusive access to a dedicated, erased test partition of at least one word.
+    /// unsafe fn example(store: &impl NorFlash) {
+    ///     let result = unsafe { store.write(0, &[0x1234_5678]) };
+    ///     assert!(result.is_ok());
+    /// }
+    /// ```
     unsafe fn write(&self, offset: u32, data: &[u32]) -> Result<(), Self::Error>;
 
     /// Erase the whole region.
     ///
     /// # Safety
     /// See the trait note.
+    ///
+    /// ```no_run
+    /// use hal::flash::*;
+    /// // Safety: exclusive access to a dedicated, erased test partition of at least one word.
+    /// unsafe fn example(store: &impl NorFlash) {
+    ///     let result = unsafe { store.erase_all() };
+    ///     assert!(result.is_ok());
+    /// }
+    /// ```
     unsafe fn erase_all(&self) -> Result<(), Self::Error>;
 }

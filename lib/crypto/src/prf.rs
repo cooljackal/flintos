@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Use [`ptk`] for WPA pairwise session keys. It orders both station addresses
+//! and both nonces as required by the protocol.
+//!
 //! The IEEE 802.11 PRF, over HMAC-SHA1.
 //!
 //! Where the pairwise transient key comes from. Once the PMK is known — from
@@ -26,6 +29,11 @@ use crate::Sha1;
 /// Each 20-byte block of `out` is `HMAC-SHA1(key, label ‖ NUL ‖ data ‖ i)` for
 /// `i = 0, 1, 2, …`; the final block is truncated to fit. This is the general
 /// form; [`ptk`] wires in the handshake's specific label and data.
+///
+/// ```rust
+/// let mut output = [0; 48];
+/// crypto::sha1_prf(&[1; 32], b"test", b"context", &mut output);
+/// ```
 pub fn sha1_prf(key: &[u8], label: &[u8], data: &[u8], out: &mut [u8]) {
     const HLEN: usize = 20;
     let mut counter: u8 = 0;
@@ -61,6 +69,12 @@ pub fn sha1_prf(key: &[u8], label: &[u8], data: &[u8], out: &mut [u8]) {
 /// order — the ordering is what lets both ends derive the same key without
 /// agreeing who is "first". `X` is the PTK length in bytes: 48 for CCMP (16
 /// KCK ‖ 16 KEK ‖ 16 TK), 64 for TKIP.
+///
+/// ```no_run
+/// fn example(pmk: &[u8; 32], ap: &[u8; 6], sta: &[u8; 6], a: &[u8; 32], s: &[u8; 32]) {
+///     let session = crypto::ptk::<48>(pmk, ap, sta, a, s);
+/// }
+/// ```
 pub fn ptk<const X: usize>(
     pmk: &[u8],
     aa: &[u8; 6],   // authenticator (AP) address

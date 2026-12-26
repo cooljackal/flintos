@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Use this digest for existing protocols that require SHA-1, such as the
+//! WPA2 derivation in [`crate::pbkdf2`].
+//!
 //! SHA-1, from FIPS 180-4.
 //!
 //! WPA2-PSK still rests on SHA-1: PBKDF2-SHA1 turns the passphrase into the
@@ -37,6 +40,14 @@ impl Default for Sha1 {
 
 impl Sha1 {
     /// A fresh hasher.
+    ///
+    /// ```rust
+    /// use crypto::Sha1;
+    /// let mut h = Sha1::new();
+    /// h.update(b"pack");
+    /// h.update(b"et");
+    /// assert_eq!(h.finish(), Sha1::digest(b"packet"));
+    /// ```
     pub const fn new() -> Self {
         Self {
             state: H0,
@@ -45,13 +56,29 @@ impl Sha1 {
     }
 
     /// Absorb `data`. Buffering and padding are shared with SHA-256 in
-    /// [`super::block`]; only [`compress`] differs.
+    /// `super::block`; only `compress` differs.
+    ///
+    /// ```rust
+    /// use crypto::Sha1;
+    /// let mut h = Sha1::new();
+    /// h.update(b"pack");
+    /// h.update(b"et");
+    /// assert_eq!(h.finish(), Sha1::digest(b"packet"));
+    /// ```
     pub fn update(&mut self, data: &[u8]) {
         let state = &mut self.state;
         self.block.absorb(data, |block| compress(state, block));
     }
 
     /// Finish and return the 20-byte digest.
+    ///
+    /// ```rust
+    /// use crypto::Sha1;
+    /// let mut h = Sha1::new();
+    /// h.update(b"pack");
+    /// h.update(b"et");
+    /// assert_eq!(h.finish(), Sha1::digest(b"packet"));
+    /// ```
     pub fn finish(mut self) -> [u8; DIGEST_LEN] {
         let state = &mut self.state;
         self.block.finalize(|block| compress(state, block));
@@ -64,6 +91,12 @@ impl Sha1 {
     }
 
     /// One-shot: hash `data`.
+    ///
+    /// ```rust
+    /// use crypto::Sha1;
+    /// let digest = Sha1::digest(b"packet");
+    /// assert_eq!(digest.len(), 20);
+    /// ```
     pub fn digest(data: &[u8]) -> [u8; DIGEST_LEN] {
         let mut h = Self::new();
         h.update(data);

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Protect a resource shared by [tasks](https://flintos.dev/api/api/task/). Keep the guard local to
+//! the operation so a higher-priority waiter can proceed as soon as it ends.
+//! To send work from an interrupt, use [`crate::queue`].
+//!
 //! Priority-inheritance mutex.
 //!
 //! A mutex whose owner blocks until the lock is acquired, and whose
@@ -33,6 +37,12 @@ unsafe impl<T: Send> Sync for Mutex<T> {}
 
 impl<T> Mutex<T> {
     /// Create a new mutex wrapping `value`.
+    ///
+    /// ```no_run
+    /// use api::mutex::{Mutex, lock};
+    /// static COUNT: Mutex<u32> = Mutex::new(0);
+    /// *lock(&COUNT) += 1;
+    /// ```
     pub const fn new(value: T) -> Self {
         Self {
             data: UnsafeCell::new(value),
@@ -117,6 +127,12 @@ const MAX_LOCK_RETRIES: u32 = 100_000;
 /// `MAX_LOCK_RETRIES`; exceeding that means the mutex/waiter tables are
 /// permanently exhausted (item 12), and we panic loudly rather than hang the
 /// task forever with no diagnostic.
+///
+/// ```no_run
+/// use api::mutex::{Mutex, lock};
+/// static COUNT: Mutex<u32> = Mutex::new(0);
+/// *lock(&COUNT) += 1;
+/// ```
 pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     #[cfg(not(test))]
     unsafe {

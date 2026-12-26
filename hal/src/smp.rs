@@ -27,10 +27,18 @@ impl CoreId {
     /// code can say "the boot core" without naming a chip.
     pub const BOOT: Self = Self(0);
 
+    /// ```rust
+    /// use hal::smp::*;
+    /// assert_eq!(CoreId::BOOT.index(), 0);
+    /// ```
     pub const fn index(self) -> usize {
         self.0 as usize
     }
 
+    /// ```rust
+    /// use hal::smp::*;
+    /// assert!(CoreId::BOOT.is_boot());
+    /// ```
     pub const fn is_boot(self) -> bool {
         self.0 == Self::BOOT.0
     }
@@ -51,9 +59,23 @@ pub trait MultiCore {
     ///
     /// Must be cheap: this sits at the top of every lock acquisition. On
     /// Xtensa it is two instructions.
+    ///
+    /// ```no_run
+    /// use hal::smp::*;
+    /// fn example<T: MultiCore>() {
+    ///     let current_core = T::current_core();
+    /// }
+    /// ```
     fn current_core() -> CoreId;
 
     /// How many cores this part has running FlintOS. Not how many exist.
+    ///
+    /// ```no_run
+    /// use hal::smp::*;
+    /// fn example<T: MultiCore>() {
+    ///     let cores = T::cores();
+    /// }
+    /// ```
     fn cores() -> u8;
 
     /// Notify `core` that kernel scheduling work is pending there.
@@ -61,6 +83,13 @@ pub trait MultiCore {
     /// Returns `true` when a hardware notification was sent. Architectures
     /// without an inter-core interrupt may keep the default; the pending work
     /// remains recorded and will be observed by that core's next tick.
+    ///
+    /// ```no_run
+    /// use hal::smp::*;
+    /// fn example<T: MultiCore>() {
+    ///     let sent = T::request_reschedule(CoreId::BOOT);
+    /// }
+    /// ```
     fn request_reschedule(_core: CoreId) -> bool {
         false
     }
@@ -76,6 +105,13 @@ pub trait MultiCore {
     /// They diverge on a host, where threads stand in for cores: there can be
     /// more threads than cores, and two of them sharing an id would look to a
     /// spinlock like one core locking twice.
+    ///
+    /// ```no_run
+    /// use hal::smp::*;
+    /// fn example<T: MultiCore>() {
+    ///     let context_id = T::context_id();
+    /// }
+    /// ```
     fn context_id() -> u8 {
         Self::current_core().0
     }

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Run independent work at its own priority. When a task needs exclusive access
+//! to a shared device, [a mutex](https://flintos.dev/api/api/mutex/) lets its owner temporarily inherit the
+//! priority of a more urgent waiter.
+//!
 //! Tasks: start them, sleep, yield, wait for a condition, and leave.
 //!
 //! ```ignore
@@ -21,6 +25,13 @@ pub const DEFAULT_PRIORITY: Priority = Priority::Normal(1);
 pub const DEFAULT_STACK: usize = 4096;
 
 /// Spawn a new task.
+///
+/// ```no_run
+/// use api::{task, Priority};
+/// fn sample() { api::log_info!("sampling"); }
+/// let id = task::spawn("sensor", sample, Priority::Normal(3), 4096);
+/// assert!(id.is_some());
+/// ```
 pub fn spawn(
     name: &'static str,
     entry: fn(),
@@ -48,6 +59,13 @@ pub fn spawn(
 /// Returns `None` if `core` is not a core this build runs on. It is not
 /// clamped to core 0: a task that asked to be pinned and silently was not is
 /// worse than one that failed to start.
+///
+/// ```no_run
+/// use api::{task, Priority};
+/// fn sample() { api::log_info!("sampling"); }
+/// let id = task::spawn_on(0, "sensor", sample, Priority::Normal(3), 4096);
+/// assert!(id.is_some());
+/// ```
 pub fn spawn_on(
     core: u8,
     name: &'static str,
@@ -85,6 +103,16 @@ pub struct Task {
 
 impl Task {
     /// A task with default priority and stack, free to run on any core.
+    ///
+    /// ```no_run
+    /// use api::{task, Priority};
+    /// fn sample() { api::log_info!("sampling"); }
+    /// let id = task::Task::new("sensor", sample)
+    ///     .priority(Priority::Normal(3))
+    ///     .stack(4096)
+    ///     .spawn();
+    /// assert!(id.is_some());
+    /// ```
     pub const fn new(name: &'static str, entry: fn()) -> Self {
         Self {
             name,
@@ -96,12 +124,32 @@ impl Task {
     }
 
     /// Run at `priority` instead of [`DEFAULT_PRIORITY`].
+    ///
+    /// ```no_run
+    /// use api::{task, Priority};
+    /// fn sample() { api::log_info!("sampling"); }
+    /// let id = task::Task::new("sensor", sample)
+    ///     .priority(Priority::Normal(3))
+    ///     .stack(4096)
+    ///     .spawn();
+    /// assert!(id.is_some());
+    /// ```
     pub const fn priority(mut self, priority: Priority) -> Self {
         self.priority = priority;
         self
     }
 
     /// Give the task `bytes` of stack instead of [`DEFAULT_STACK`].
+    ///
+    /// ```no_run
+    /// use api::{task, Priority};
+    /// fn sample() { api::log_info!("sampling"); }
+    /// let id = task::Task::new("sensor", sample)
+    ///     .priority(Priority::Normal(3))
+    ///     .stack(4096)
+    ///     .spawn();
+    /// assert!(id.is_some());
+    /// ```
     pub const fn stack(mut self, bytes: usize) -> Self {
         self.stack_size = bytes;
         self
@@ -109,6 +157,17 @@ impl Task {
 
     /// Pin the task to `core`. See [`spawn_on`] for when that is the right
     /// call and what happens if the core does not exist.
+    ///
+    /// ```no_run
+    /// use api::{task, Priority};
+    /// fn sample() { api::log_info!("sampling"); }
+    /// let id = task::Task::new("sensor", sample)
+    ///     .priority(Priority::Normal(3))
+    ///     .stack(4096)
+    ///     .on_core(0)
+    ///     .spawn();
+    /// assert!(id.is_some());
+    /// ```
     pub const fn on_core(mut self, core: u8) -> Self {
         self.core = Some(core);
         self
@@ -120,6 +179,16 @@ impl Task {
     /// was pinned to is not one this build runs on. The result is
     /// `#[must_use]` because a task that silently failed to start is the
     /// kind of bug that only shows up as "nothing happens".
+    ///
+    /// ```no_run
+    /// use api::{task, Priority};
+    /// fn sample() { api::log_info!("sampling"); }
+    /// let id = task::Task::new("sensor", sample)
+    ///     .priority(Priority::Normal(3))
+    ///     .stack(4096)
+    ///     .spawn();
+    /// assert!(id.is_some());
+    /// ```
     #[must_use = "None means the task did not start; handle it"]
     pub fn spawn(self) -> Option<TaskId> {
         match self.core {
@@ -134,6 +203,13 @@ impl Task {
 /// The way out of a task's entry function when there is nothing left to do
 /// — a failed bring-up, a one-shot job that finished — instead of parking
 /// in a `loop { sleep_ms(..) }` that keeps waking up for nothing.
+///
+/// ```no_run
+/// fn worker() {
+///     api::log_info!("done");
+///     api::task::exit();
+/// }
+/// ```
 pub fn exit() -> ! {
     extern "Rust" {
         fn _flint_sys_task_exit() -> !;
@@ -149,6 +225,11 @@ pub fn exit() -> ! {
 ///
 /// Measures elapsed time with [`timer::now_ms`](crate::timer::now_ms), so it
 /// is only as fine-grained as the kernel tick.
+///
+/// ```no_run
+/// static READY: api::Once<u32> = api::Once::new();
+/// let ready = api::task::wait_until(|| READY.get().is_some(), 100);
+/// ```
 pub fn wait_until(mut cond: impl FnMut() -> bool, timeout_ms: u32) -> bool {
     let start = crate::timer::now_ms();
     loop {
@@ -163,6 +244,10 @@ pub fn wait_until(mut cond: impl FnMut() -> bool, timeout_ms: u32) -> bool {
 }
 
 /// Yield the current task's remaining quantum.
+///
+/// ```no_run
+/// api::task::yield_now(); // Let a peer run between batches.
+/// ```
 pub fn yield_now() {
     extern "Rust" {
         fn _flint_sys_yield();
@@ -171,6 +256,10 @@ pub fn yield_now() {
 }
 
 /// Sleep for `ms` milliseconds.  Blocks the current task.
+///
+/// ```no_run
+/// api::task::sleep_ms(20); // Debounce a switch.
+/// ```
 pub fn sleep_ms(ms: u32) {
     extern "Rust" {
         fn _flint_sys_sleep_ms(ms: u32);
@@ -179,6 +268,10 @@ pub fn sleep_ms(ms: u32) {
 }
 
 /// Return the ID of the currently executing task.
+///
+/// ```no_run
+/// let owner = api::task::current_id();
+/// ```
 pub fn current_id() -> TaskId {
     extern "Rust" {
         fn _flint_sys_current_id() -> TaskId;
@@ -187,6 +280,10 @@ pub fn current_id() -> TaskId {
 }
 
 /// Return the name of the currently executing task.
+///
+/// ```no_run
+/// api::log_info!("running {}", api::task::current_name());
+/// ```
 pub fn current_name() -> &'static str {
     extern "Rust" {
         fn _flint_sys_current_name() -> &'static str;

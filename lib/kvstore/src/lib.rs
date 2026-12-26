@@ -38,17 +38,44 @@ pub trait Storage {
     const SECTOR_SIZE: u32;
 
     /// Total bytes available.
+    ///
+    /// ```no_run
+    /// fn example(flash: &mut impl kvstore::Storage) {
+    ///     let bytes = flash.capacity();
+    /// }
+    /// ```
     fn capacity(&self) -> u32;
 
     /// Fill `buf` from `offset`.
+    ///
+    /// ```no_run
+    /// fn example(flash: &mut impl kvstore::Storage) {
+    ///     let mut header = [0; 8];
+    ///     flash.read(0, &mut header).unwrap();
+    /// }
+    /// ```
     fn read(&self, offset: u32, buf: &mut [u8]) -> Result<(), Error>;
 
     /// Write `data` at `offset`.
     ///
     /// The caller guarantees the region was erased and is untouched since.
+    ///
+    /// ```no_run
+    /// fn example(flash: &mut impl kvstore::Storage) {
+    ///     // First word of an erased test partition.
+    ///     flash.write(0, b"TEST").unwrap();
+    /// }
+    /// ```
     fn write(&mut self, offset: u32, data: &[u8]) -> Result<(), Error>;
 
     /// Erase the whole store.
+    ///
+    /// ```no_run
+    /// fn example(flash: &mut impl kvstore::Storage) {
+    ///     // Discard all entries in this test partition.
+    ///     flash.erase_all().unwrap();
+    /// }
+    /// ```
     fn erase_all(&mut self) -> Result<(), Error>;
 }
 
@@ -92,6 +119,11 @@ const fn align_up(v: u32) -> u32 {
 }
 
 /// Bytes one entry occupies, header and padding included.
+///
+/// ```rust
+/// let needed = kvstore::entry_len(b"mode".len(), b"eco".len());
+/// assert!(needed >= 7);
+/// ```
 pub const fn entry_len(key_len: usize, value_len: usize) -> u32 {
     align_up((HEADER_LEN + key_len + value_len) as u32)
 }
@@ -155,6 +187,13 @@ pub struct Store<S: Storage> {
 
 impl<S: Storage> Store<S> {
     /// Open a store, scanning it to find the end of the log.
+    ///
+    /// ```no_run
+    /// fn example(storage: impl kvstore::Storage) {
+    ///     let mut store = kvstore::Store::open(storage).unwrap();
+    ///     let available = store.free();
+    /// }
+    /// ```
     pub fn open(storage: S) -> Result<Self, Error> {
         let mut s = Self { storage, tail: 0 };
         s.tail = s.scan_tail()?;
@@ -162,16 +201,38 @@ impl<S: Storage> Store<S> {
     }
 
     /// Bytes of the store in use, superseded entries included.
+    ///
+    /// ```no_run
+    /// fn example(storage: impl kvstore::Storage) {
+    ///     let mut store = kvstore::Store::open(storage).unwrap();
+    ///     let occupied = store.used();
+    /// }
+    /// ```
     pub fn used(&self) -> u32 {
         self.tail
     }
 
     /// Bytes still free.
+    ///
+    /// ```no_run
+    /// fn example(storage: impl kvstore::Storage) {
+    ///     let mut store = kvstore::Store::open(storage).unwrap();
+    ///     let fits = store.free() >= kvstore::entry_len(4, 3);
+    /// }
+    /// ```
     pub fn free(&self) -> u32 {
         self.storage.capacity().saturating_sub(self.tail)
     }
 
     /// Throw everything away.
+    ///
+    /// ```no_run
+    /// fn example(storage: impl kvstore::Storage) {
+    ///     let mut store = kvstore::Store::open(storage).unwrap();
+    ///     // Reset this test partition.
+    ///     store.erase_all().unwrap();
+    /// }
+    /// ```
     pub fn erase_all(&mut self) -> Result<(), Error> {
         self.storage.erase_all()?;
         self.tail = 0;
@@ -271,6 +332,13 @@ impl<S: Storage> Store<S> {
     /// Returns [`Error::Io`] for an unrecognized occupied partition or a
     /// programmed append range. Recover a valid prefix with explicit
     /// [`Self::compact`] after considering its power-loss window.
+    ///
+    /// ```no_run
+    /// fn example(storage: impl kvstore::Storage) {
+    ///     let mut store = kvstore::Store::open(storage).unwrap();
+    ///     store.set(b"mode", b"eco").unwrap();
+    /// }
+    /// ```
     pub fn set(&mut self, key: &[u8], value: &[u8]) -> Result<(), Error> {
         if key.is_empty() || key.len() > MAX_KEY_LEN {
             return Err(Error::BadKey);
@@ -310,6 +378,16 @@ impl<S: Storage> Store<S> {
     }
 
     /// Read the newest value for `key` into `out`, returning its length.
+    ///
+    /// ```no_run
+    /// fn example(storage: impl kvstore::Storage) {
+    ///     let mut store = kvstore::Store::open(storage).unwrap();
+    ///     let mut value = [0; 8];
+    ///     if let Ok(n) = store.get(b"mode", &mut value) {
+    ///         let mode = &value[..n];
+    ///     }
+    /// }
+    /// ```
     pub fn get(&self, key: &[u8], out: &mut [u8]) -> Result<usize, Error> {
         // One read per entry, and the value carried out of the same read that
         // matched the key. The previous version read the header inside
@@ -379,6 +457,14 @@ impl<S: Storage> Store<S> {
     /// does not fit, so a caller that guessed too small loses nothing.
     ///
     /// Returns the number of bytes reclaimed.
+    ///
+    /// ```no_run
+    /// fn example(storage: impl kvstore::Storage) {
+    ///     let mut store = kvstore::Store::open(storage).unwrap();
+    ///     let mut scratch = [0; 4096];
+    ///     let reclaimed = store.compact(&mut scratch).unwrap();
+    /// }
+    /// ```
     pub fn compact(&mut self, scratch: &mut [u8]) -> Result<u32, Error> {
         let before = self.tail;
         let mut live: usize = 0;
@@ -439,6 +525,13 @@ impl<S: Storage> Store<S> {
     }
 
     /// Is `key` present?
+    ///
+    /// ```no_run
+    /// fn example(storage: impl kvstore::Storage) {
+    ///     let mut store = kvstore::Store::open(storage).unwrap();
+    ///     let configured = store.contains(b"mode").unwrap();
+    /// }
+    /// ```
     pub fn contains(&self, key: &[u8]) -> Result<bool, Error> {
         let mut out = [0u8; MAX_VALUE_LEN];
         match self.get(key, &mut out) {

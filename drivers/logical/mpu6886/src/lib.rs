@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Use [`Mpu6886::bring_up`] with a millisecond delay, then read acceleration
+//! or rotation and convert the raw [`Axes`] to physical units.
+//!
 //! InvenSense MPU6886 — 6-axis IMU.
 //!
 //! The part on the M5Stack Atom Matrix. Layer 3: it knows the device, not the
@@ -89,6 +92,11 @@ impl Axes {
     ///
     /// 8 g over 32768 counts, as `raw * 8000 / 32768`, reduced to `* 125 / 512`
     /// so the intermediate fits an `i32` for every possible input.
+    ///
+    /// ```rust
+    /// let raw = mpu6886::Axes { x: 0, y: 0, z: 1024 };
+    /// let scaled = raw.to_milli_g();
+    /// ```
     pub const fn to_milli_g(self) -> Self {
         Self {
             x: scale(self.x, 125, 512),
@@ -102,6 +110,11 @@ impl Axes {
     /// `raw * 2_000_000 / 32768`, reduced to `* 125 / 2`. That exceeds `i16`
     /// for large inputs, so it saturates rather than wrapping — a wrapped rate
     /// reads as a sudden spin in the opposite direction.
+    ///
+    /// ```rust
+    /// let raw = mpu6886::Axes { x: 0, y: 0, z: 1024 };
+    /// let scaled = raw.to_milli_dps();
+    /// ```
     pub const fn to_milli_dps(self) -> Self {
         Self {
             x: scale(self.x, 125, 2),
@@ -133,6 +146,12 @@ impl<'a> Mpu6886<'a> {
     ///
     /// Takes anything that converts into a [`BusHandle`], so a caller passes a
     /// plain `&bus`: `Mpu6886::new(&bus)`.
+    ///
+    /// ```no_run
+    /// fn example(bus: api::BusHandle<'_>) {
+    ///     let device = mpu6886::Mpu6886::new(bus);
+    /// }
+    /// ```
     pub fn new(bus: impl Into<BusHandle<'a>>) -> Self {
         Self { bus: bus.into() }
     }
@@ -157,11 +176,23 @@ impl<'a> Mpu6886<'a> {
     }
 
     /// The identity register.
+    ///
+    /// ```no_run
+    /// fn example(device: &mpu6886::Mpu6886<'_>) {
+    ///     let identity = device.who_am_i().unwrap();
+    /// }
+    /// ```
     pub fn who_am_i(&self) -> BusResult<u8> {
         self.bus.read_reg(REG_WHO_AM_I)
     }
 
     /// Whether an MPU6886 is answering.
+    ///
+    /// ```no_run
+    /// fn example(device: &mpu6886::Mpu6886<'_>) {
+    ///     let is_present = device.is_present().unwrap();
+    /// }
+    /// ```
     pub fn is_present(&self) -> BusResult<bool> {
         Ok(self.who_am_i()? == WHO_AM_I)
     }
@@ -175,6 +206,12 @@ impl<'a> Mpu6886<'a> {
     ///
     /// Sleep is cleared first because a reset issued while the part is asleep
     /// does not take.
+    ///
+    /// ```no_run
+    /// fn example(device: &mpu6886::Mpu6886<'_>) {
+    ///     device.reset().unwrap();
+    /// }
+    /// ```
     pub fn reset(&self) -> BusResult<()> {
         self.write_reg(REG_PWR_MGMT_1, 0x00)?;
         self.write_reg(REG_PWR_MGMT_1, PWR_DEVICE_RESET)
@@ -182,6 +219,12 @@ impl<'a> Mpu6886<'a> {
 
     /// Select the PLL clock, which the datasheet prefers to the internal
     /// oscillator. Call after [`Mpu6886::reset`] and its delay.
+    ///
+    /// ```no_run
+    /// fn example(device: &mpu6886::Mpu6886<'_>) {
+    ///     device.wake().unwrap();
+    /// }
+    /// ```
     pub fn wake(&self) -> BusResult<()> {
         self.write_reg(REG_PWR_MGMT_1, PWR_CLK_PLL)
     }
@@ -191,6 +234,12 @@ impl<'a> Mpu6886<'a> {
     /// The full scales here are what [`Axes::to_milli_g`] and
     /// [`Axes::to_milli_dps`] assume. Changing one without the other makes
     /// every reading wrong by a factor, silently.
+    ///
+    /// ```no_run
+    /// fn example(device: &mpu6886::Mpu6886<'_>) {
+    ///     device.configure().unwrap();
+    /// }
+    /// ```
     pub fn configure(&self) -> BusResult<()> {
         self.write_reg(REG_ACCEL_CONFIG, ACCEL_FS_8G)?;
         self.write_reg(REG_GYRO_CONFIG, GYRO_FS_2000DPS)?;
@@ -211,6 +260,12 @@ impl<'a> Mpu6886<'a> {
     /// driver owns the sequence and the 10 ms datasheet minimums; `delay_ms`
     /// supplies *how* to wait, because that is the RTOS's business, not this
     /// driver's — pass `api::task::sleep_ms`.
+    ///
+    /// ```no_run
+    /// fn example(device: &mpu6886::Mpu6886<'_>) {
+    ///     device.bring_up(api::task::sleep_ms).unwrap();
+    /// }
+    /// ```
     pub fn bring_up(&self, mut delay_ms: impl FnMut(u32)) -> BusResult<()> {
         self.reset()?;
         delay_ms(10);
@@ -220,11 +275,23 @@ impl<'a> Mpu6886<'a> {
     }
 
     /// Acceleration, raw counts. ±8 g full scale.
+    ///
+    /// ```no_run
+    /// fn example(device: &mpu6886::Mpu6886<'_>) {
+    ///     let acceleration = device.accel().unwrap();
+    /// }
+    /// ```
     pub fn accel(&self) -> BusResult<Axes> {
         self.read_axes(REG_ACCEL_XOUT_H)
     }
 
     /// Angular rate, raw counts. ±2000 °/s full scale.
+    ///
+    /// ```no_run
+    /// fn example(device: &mpu6886::Mpu6886<'_>) {
+    ///     let rotation = device.gyro().unwrap();
+    /// }
+    /// ```
     pub fn gyro(&self) -> BusResult<Axes> {
         self.read_axes(REG_GYRO_XOUT_H)
     }
@@ -233,6 +300,12 @@ impl<'a> Mpu6886<'a> {
     ///
     /// `raw / 326.8 + 25`, as integers. This is the *die*, not the room: it
     /// reads several degrees high because the part is warming itself.
+    ///
+    /// ```no_run
+    /// fn example(device: &mpu6886::Mpu6886<'_>) {
+    ///     let milli_c = device.temperature_milli_c().unwrap();
+    /// }
+    /// ```
     pub fn temperature_milli_c(&self) -> BusResult<i32> {
         let mut b = [0u8; 2];
         self.bus.read_regs(REG_TEMP_OUT_H, &mut b)?;

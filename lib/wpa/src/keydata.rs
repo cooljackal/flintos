@@ -52,6 +52,12 @@ pub struct Gtk {
 /// KDE: `0xDD, len, 00-0F-AC, 01, key_id/tx byte, reserved, GTK…`. Other
 /// elements (the AP's RSN IE, padding) are skipped. `None` if no GTK KDE is
 /// present or it is malformed.
+///
+/// ```no_run
+/// fn inspect(bytes: &[u8]) {
+///     let group_key = wpa::keydata::find_gtk(bytes);
+/// }
+/// ```
 pub fn find_gtk(key_data: &[u8]) -> Option<Gtk> {
     /// KKDE data type 1 within the RSN OUI is the GTK.
     const GTK_KDE_TYPE: u8 = 1;

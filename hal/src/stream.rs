@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Read or write a sequence of bytes through [`ByteStream`]. Use `api::frames`
+//! to collect fixed-length messages across partial reads.
+//!
 //! Byte streams — the subsystem a UART actually is.
 //!
 //! # Bus or subsystem?
@@ -54,6 +57,11 @@ pub struct StreamErrors {
 
 impl StreamErrors {
     /// Whether any error is set.
+    ///
+    /// ```rust
+    /// use hal::stream::*;
+    /// assert!(!StreamErrors::default().any());
+    /// ```
     pub fn any(&self) -> bool {
         self.overrun || self.parity || self.framing
     }
@@ -69,13 +77,34 @@ impl StreamErrors {
 pub trait ByteStream: Send + Sync {
     /// Write as many of `data` as fit in the transmit buffer now; return how
     /// many were taken. `0` means full or not connected — try again later.
+    ///
+    /// ```no_run
+    /// use hal::stream::*;
+    /// fn example(uart: &impl ByteStream) {
+    ///     let sent = uart.write(b"OK\r\n");
+    /// }
+    /// ```
     fn write(&self, data: &[u8]) -> usize;
 
     /// Read what has arrived into `buf`, up to its length; return the count.
     /// `0` means nothing was waiting.
+    ///
+    /// ```no_run
+    /// use hal::stream::*;
+    /// fn example(uart: &impl ByteStream) {
+    ///     let count = uart.read(&mut [0; 16]);
+    /// }
+    /// ```
     fn read(&self, buf: &mut [u8]) -> usize;
 
     /// The line errors latched since this was last called, and clear them.
+    ///
+    /// ```no_run
+    /// use hal::stream::*;
+    /// fn example(uart: &impl ByteStream) {
+    ///     let errors = uart.errors();
+    /// }
+    /// ```
     fn errors(&self) -> StreamErrors;
 }
 

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Implement these interfaces when porting a board or writing a driver.
+//! Application code can use the same bus and stream types through `api`.
+//!
 //! FlintOS Hardware Abstraction Layer.
 //!
 //! Defines the trait interfaces for all hardware-facing abstractions:

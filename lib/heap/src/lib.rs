@@ -86,6 +86,11 @@ pub struct Heap {
 
 impl Heap {
     /// An empty heap. Add regions with [`Heap::add_region`].
+    ///
+    /// ```rust
+    /// let heap = heap::Heap::new();
+    /// assert_eq!(heap.total_bytes(), 0);
+    /// ```
     pub const fn new() -> Self {
         Self { head: ptr::null_mut(), total: 0, used: 0 }
     }
@@ -103,6 +108,14 @@ impl Heap {
     /// # Safety
     /// `start..start + len` must be valid, writable, otherwise unused for the
     /// lifetime of this heap, and must not overlap a region already added.
+    ///
+    /// ```rust
+    /// let mut backing = [0u64; 128];
+    /// let mut heap = heap::Heap::new();
+    /// // Safety: the aligned buffer is exclusive to the heap and outlives it.
+    /// unsafe { heap.add_region(backing.as_mut_ptr().cast(), 1024); }
+    /// assert!(heap.free_bytes() >= 128);
+    /// ```
     pub unsafe fn add_region(&mut self, start: *mut u8, len: usize) -> usize {
         let begin = align_up(start as usize, ALIGN);
         let end = (start as usize + len) & !(ALIGN - 1);
@@ -123,6 +136,19 @@ impl Heap {
     ///
     /// # Safety
     /// `align` must be a power of two.
+    ///
+    /// ```rust
+    /// let mut backing = [0u64; 128];
+    /// let mut heap = heap::Heap::new();
+    /// // Safety: the aligned buffer is exclusive to the heap and outlives it.
+    /// unsafe { heap.add_region(backing.as_mut_ptr().cast(), 1024); }
+    /// // Only live allocations from this heap may be resized or freed.
+    /// unsafe {
+    ///     let packet = heap.alloc(64, 8);
+    ///     assert!(!packet.is_null());
+    ///     heap.free(packet);
+    /// }
+    /// ```
     pub unsafe fn alloc(&mut self, size: usize, align: usize) -> *mut u8 {
         debug_assert!(align.is_power_of_two());
         let align = if align < ALIGN { ALIGN } else { align };
@@ -176,6 +202,19 @@ impl Heap {
     /// # Safety
     /// `ptr` must have come from [`Heap::alloc`] on this heap and must not
     /// have been freed already.
+    ///
+    /// ```rust
+    /// let mut backing = [0u64; 128];
+    /// let mut heap = heap::Heap::new();
+    /// // Safety: the aligned buffer is exclusive to the heap and outlives it.
+    /// unsafe { heap.add_region(backing.as_mut_ptr().cast(), 1024); }
+    /// // Only live allocations from this heap may be resized or freed.
+    /// unsafe {
+    ///     let packet = heap.alloc(64, 8);
+    ///     assert!(!packet.is_null());
+    ///     heap.free(packet);
+    /// }
+    /// ```
     pub unsafe fn free(&mut self, ptr: *mut u8) {
         if ptr.is_null() {
             return;
@@ -198,6 +237,20 @@ impl Heap {
     /// # Safety
     /// `ptr` must have come from [`Heap::alloc`] on this heap and not have
     /// been freed. Null returns zero rather than reading a header at `-8`.
+    ///
+    /// ```rust
+    /// let mut backing = [0u64; 128];
+    /// let mut heap = heap::Heap::new();
+    /// // Safety: the aligned buffer is exclusive to the heap and outlives it.
+    /// unsafe { heap.add_region(backing.as_mut_ptr().cast(), 1024); }
+    /// // Only live allocations from this heap may be resized or freed.
+    /// unsafe {
+    ///     let packet = heap.alloc(64, 8);
+    ///     assert!(!packet.is_null());
+    ///     assert!(heap.usable_size(packet) >= 64);
+    ///     heap.free(packet);
+    /// }
+    /// ```
     pub unsafe fn usable_size(&self, ptr: *const u8) -> usize {
         if ptr.is_null() {
             return 0;
@@ -229,6 +282,21 @@ impl Heap {
     /// # Safety
     /// `ptr` is null or from [`Heap::alloc`] on this heap. `align` must be a
     /// power of two.
+    ///
+    /// ```rust
+    /// let mut backing = [0u64; 128];
+    /// let mut heap = heap::Heap::new();
+    /// // Safety: the aligned buffer is exclusive to the heap and outlives it.
+    /// unsafe { heap.add_region(backing.as_mut_ptr().cast(), 1024); }
+    /// // Only live allocations from this heap may be resized or freed.
+    /// unsafe {
+    ///     let packet = heap.alloc(64, 8);
+    ///     assert!(!packet.is_null());
+    ///     let packet = heap.realloc(packet, 128, 8);
+    ///     assert!(!packet.is_null());
+    ///     heap.free(packet);
+    /// }
+    /// ```
     pub unsafe fn realloc(&mut self, ptr: *mut u8, size: usize, align: usize) -> *mut u8 {
         if ptr.is_null() {
             return self.alloc(size, align);
@@ -254,6 +322,14 @@ impl Heap {
     }
 
     /// Bytes the heap manages in total, across every region.
+    ///
+    /// ```rust
+    /// let mut backing = [0u64; 128];
+    /// let mut heap = heap::Heap::new();
+    /// // Safety: the aligned buffer is exclusive to the heap and outlives it.
+    /// unsafe { heap.add_region(backing.as_mut_ptr().cast(), 1024); }
+    /// assert!(heap.total_bytes() >= 128);
+    /// ```
     pub fn total_bytes(&self) -> usize {
         self.total
     }
@@ -264,6 +340,14 @@ impl Heap {
     /// promise that a request of this size will succeed. Fragmentation means
     /// it usually will not; [`Heap::largest_free_block`] is the number that
     /// answers that question.
+    ///
+    /// ```rust
+    /// let mut backing = [0u64; 128];
+    /// let mut heap = heap::Heap::new();
+    /// // Safety: the aligned buffer is exclusive to the heap and outlives it.
+    /// unsafe { heap.add_region(backing.as_mut_ptr().cast(), 1024); }
+    /// assert!(heap.free_bytes() >= 128);
+    /// ```
     pub fn free_bytes(&self) -> usize {
         self.total - self.used
     }
@@ -272,6 +356,14 @@ impl Heap {
     ///
     /// An allocation of `largest_free_block() - HEADER` at default alignment
     /// is the largest that can currently succeed.
+    ///
+    /// ```rust
+    /// let mut backing = [0u64; 128];
+    /// let mut heap = heap::Heap::new();
+    /// // Safety: the aligned buffer is exclusive to the heap and outlives it.
+    /// unsafe { heap.add_region(backing.as_mut_ptr().cast(), 1024); }
+    /// assert!(heap.largest_free_block() >= 128);
+    /// ```
     pub fn largest_free_block(&self) -> usize {
         let mut best = 0;
         let mut node = self.head;

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Share one initialized controller between sensors. Call [`I2cController::device`]
+//! once per seven-bit address and pass each device to its logical driver.
+//!
 //! I2C bus abstraction.
 //!
 //! Two types, because a controller and a device are not the same thing:
@@ -54,6 +57,12 @@ impl<P: PhysicalTransfer> I2cController<P> {
     ///
     /// The driver is expected to be already `init`ed (pins routed, clock
     /// gated on); this wrapper only moves bytes.
+    ///
+    /// ```no_run
+    /// fn example(pins: impl api::PhysicalTransfer) {
+    ///     let bus = i2c_bus::I2cController::new(pins);
+    /// }
+    /// ```
     pub const fn new(phys: P) -> Self {
         Self { phys: Mutex::new(phys) }
     }
@@ -62,6 +71,13 @@ impl<P: PhysicalTransfer> I2cController<P> {
     /// [`I2cDevice`] is the [`Bus`] a logical driver talks through, and borrows
     /// the controller for its lifetime — so a second device, or a scan, is a
     /// second borrow rather than a second address baked into a fresh bus.
+    ///
+    /// ```no_run
+    /// fn example(pins: impl api::PhysicalTransfer) {
+    ///     let bus = i2c_bus::I2cController::new(pins);
+    ///     let sensor = bus.device(0x76);
+    /// }
+    /// ```
     pub fn device(&self, addr: u8) -> I2cDevice<'_, P> {
         I2cDevice { ctrl: self, addr }
     }
@@ -73,6 +89,13 @@ impl<P: PhysicalTransfer> I2cController<P> {
     /// and stops, so a present device ACKs and an absent one NAKs without any
     /// register being touched. This is the scan the `imu` app used to open-code
     /// against the raw physical driver.
+    ///
+    /// ```no_run
+    /// fn example(pins: impl api::PhysicalTransfer) {
+    ///     let bus = i2c_bus::I2cController::new(pins);
+    ///     let found = bus.scan(|addr| api::log_info!("device {:#x}", addr));
+    /// }
+    /// ```
     pub fn scan(&self, mut on_found: impl FnMut(u8)) -> usize {
         let mut found = 0;
         for addr in 0x08..=0x77u8 {

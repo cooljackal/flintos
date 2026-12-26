@@ -55,6 +55,11 @@ impl Priority {
     /// lower nibble.  This gives a total ordering:
     /// `Critical(0)` = 0, ... `Critical(15)` = 0x0F,
     /// `Normal(0)` = 0x10, ... `Background(15)` = 0x2F.
+    ///
+    /// ```rust
+    /// use hal::types::*;
+    /// assert!(Priority::Critical(3).numeric() < Priority::Normal(0).numeric());
+    /// ```
     pub fn numeric(&self) -> u8 {
         match self {
             Priority::Critical(v) => *v,

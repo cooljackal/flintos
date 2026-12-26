@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Use [`Axp192`] to sample battery state or read the power button. Check the
+//! board wiring before changing a rail because it may power the processor.
+//!
 //! X-Powers AXP192 — the power-management IC on the M5Stack Core2 (and the
 //! M5StickC family).
 //!
@@ -19,11 +22,11 @@
 //!
 //! | Rail | enable bit (`0x12`) | voltage reg | range / step |
 //! |---|---|---|---|
-//! | DCDC1 | 0 | `0x26`[6:0] | 700–3500 / 25 mV |
-//! | DCDC2 | 4 | `0x23`[5:0] | 700–2275 / 25 mV |
-//! | DCDC3 | 1 | `0x27`[6:0] | 700–3500 / 25 mV |
-//! | LDO2  | 2 | `0x28`[7:4] | 1800–3300 / 100 mV |
-//! | LDO3  | 3 | `0x28`[3:0] | 1800–3300 / 100 mV |
+//! | DCDC1 | 0 | `0x26[6:0]` | 700–3500 / 25 mV |
+//! | DCDC2 | 4 | `0x23[5:0]` | 700–2275 / 25 mV |
+//! | DCDC3 | 1 | `0x27[6:0]` | 700–3500 / 25 mV |
+//! | LDO2  | 2 | `0x28[7:4]` | 1800–3300 / 100 mV |
+//! | LDO3  | 3 | `0x28[3:0]` | 1800–3300 / 100 mV |
 //!
 //! LDO2 and LDO3 share one register (`0x28`), one in each nibble, so setting
 //! one must preserve the other — hence every voltage write is read-modify-write
@@ -183,6 +186,11 @@ impl Rail {
     }
 
     /// Inclusive millivolt range this rail can be set to.
+    ///
+    /// ```rust
+    /// let (min, max) = axp192::Rail::Ldo2.voltage_range();
+    /// assert!((min..=max).contains(&3300));
+    /// ```
     pub const fn voltage_range(self) -> (u16, u16) {
         let c = self.cfg();
         (c.min_mv, c.max_mv)
@@ -249,11 +257,23 @@ impl<'a> Axp192<'a> {
     ///
     /// Takes anything that converts into a [`BusHandle`], so a caller passes a
     /// plain `&device`: `Axp192::new(&controller.device(axp192::ADDR))`.
+    ///
+    /// ```no_run
+    /// fn example(bus: api::BusHandle<'_>) {
+    ///     let device = axp192::Axp192::new(bus);
+    /// }
+    /// ```
     pub fn new(bus: impl Into<BusHandle<'a>>) -> Self {
         Self { bus: bus.into() }
     }
 
     /// Enable or disable a rail, preserving every other rail's enable bit.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     device.set_rail_enabled(axp192::Rail::Ldo3, false).unwrap();
+    /// }
+    /// ```
     pub fn set_rail_enabled(&self, rail: Rail, on: bool) -> AxpResult<()> {
         let bit = 1 << rail.enable_bit();
         let cur = self.bus.read_reg(REG_OUTPUT_CTRL)?;
@@ -263,6 +283,12 @@ impl<'a> Axp192<'a> {
     }
 
     /// Whether a rail is currently enabled.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     let rail_enabled = device.rail_enabled(axp192::Rail::Ldo3).unwrap();
+    /// }
+    /// ```
     pub fn rail_enabled(&self, rail: Rail) -> AxpResult<bool> {
         let cur = self.bus.read_reg(REG_OUTPUT_CTRL)?;
         Ok(cur & (1 << rail.enable_bit()) != 0)
@@ -273,6 +299,12 @@ impl<'a> Axp192<'a> {
     /// Read-modify-write: LDO2 and LDO3 share one register, so the other rail's
     /// nibble is preserved. Errors [`AxpError::VoltageOutOfRange`] rather than
     /// clamping.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     device.set_rail_millivolts(axp192::Rail::Ldo2, 3300).unwrap();
+    /// }
+    /// ```
     pub fn set_rail_millivolts(&self, rail: Rail, millivolts: u16) -> AxpResult<()> {
         let c = rail.cfg();
         if millivolts < c.min_mv || millivolts > c.max_mv {
@@ -286,6 +318,12 @@ impl<'a> Axp192<'a> {
     }
 
     /// Read back a rail's configured voltage in millivolts.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     let millivolts = device.rail_millivolts(axp192::Rail::Ldo2).unwrap();
+    /// }
+    /// ```
     pub fn rail_millivolts(&self, rail: Rail) -> AxpResult<u16> {
         let c = rail.cfg();
         let reg = self.bus.read_reg(c.voltage_reg)?;
@@ -295,21 +333,45 @@ impl<'a> Axp192<'a> {
 
     /// The raw power-status register (`0x00`): input-source presence, battery
     /// current direction.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     let power_status = device.power_status().unwrap();
+    /// }
+    /// ```
     pub fn power_status(&self) -> AxpResult<u8> {
         Ok(self.bus.read_reg(REG_POWER_STATUS)?)
     }
 
     /// The raw charge-status register (`0x01`).
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     let charge_status = device.charge_status().unwrap();
+    /// }
+    /// ```
     pub fn charge_status(&self) -> AxpResult<u8> {
         Ok(self.bus.read_reg(REG_CHARGE_STATUS)?)
     }
 
     /// Whether a battery is connected.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     let battery_present = device.battery_present().unwrap();
+    /// }
+    /// ```
     pub fn battery_present(&self) -> AxpResult<bool> {
         Ok(self.charge_status()? & BATTERY_PRESENT != 0)
     }
 
     /// Whether the battery charger is active.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     let charging = device.charging().unwrap();
+    /// }
+    /// ```
     pub fn charging(&self) -> AxpResult<bool> {
         Ok(self.charge_status()? & CHARGE_ACTIVE != 0)
     }
@@ -317,6 +379,12 @@ impl<'a> Axp192<'a> {
     /// Switch on the battery voltage and current ADCs, so
     /// [`battery_millivolts`](Self::battery_millivolts) reads live values.
     /// Their conversions sit dormant at reset; a board brings them up once.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     device.enable_battery_adc().unwrap();
+    /// }
+    /// ```
     pub fn enable_battery_adc(&self) -> AxpResult<()> {
         let cur = self.bus.read_reg(REG_ADC_ENABLE_1)?;
         self.bus.write_reg(REG_ADC_ENABLE_1, cur | ADC_BATTERY_V | ADC_BATTERY_I)?;
@@ -325,12 +393,24 @@ impl<'a> Axp192<'a> {
 
     /// GPIO2 low (5) or floating (6), as in M5Unified's AXP192_Class.
     /// The Core2 amplifier has its own pull-up on this line.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     device.set_gpio2_floating(true).unwrap();
+    /// }
+    /// ```
     pub fn set_gpio2_floating(&self, floating: bool) -> AxpResult<()> {
         self.bus.write_reg(REG_GPIO2_FUNCTION, if floating { 6 } else { 5 })?;
         Ok(())
     }
 
     /// Verify the selected mode, including the exact low setting for mute.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     let floating = device.gpio2_matches(true).unwrap();
+    /// }
+    /// ```
     pub fn gpio2_matches(&self, floating: bool) -> AxpResult<bool> {
         let mode = self.bus.read_reg(REG_GPIO2_FUNCTION)? & 7;
         Ok(mode == if floating { 6 } else { 5 })
@@ -338,6 +418,12 @@ impl<'a> Axp192<'a> {
 
     /// Route PWM1 to GPIO1 with a full eight-bit period. Set the duty
     /// before switching output modes to avoid a pulse on the first call.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     device.set_gpio1_pwm(64).unwrap();
+    /// }
+    /// ```
     pub fn set_gpio1_pwm(&self, duty: u8) -> AxpResult<()> {
         self.bus.write_reg(REG_PWM1_DIVIDER, 0)?;
         self.bus.write_reg(REG_PWM1_PERIOD, 255)?;
@@ -347,6 +433,12 @@ impl<'a> Axp192<'a> {
     }
 
     /// Read the programmed PWM1 duty, independent of the external load.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     let gpio1_pwm = device.gpio1_pwm().unwrap();
+    /// }
+    /// ```
     pub fn gpio1_pwm(&self) -> AxpResult<u8> {
         Ok(self.bus.read_reg(REG_PWM1_DUTY)?)
     }
@@ -357,6 +449,12 @@ impl<'a> Axp192<'a> {
     ///
     /// Only GPIO4 is wired for open-drain output today — the one function this
     /// part is used for; another index returns [`AxpError::UnsupportedGpio`].
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     device.set_gpio_open_drain_output(1).unwrap();
+    /// }
+    /// ```
     pub fn set_gpio_open_drain_output(&self, gpio: u8) -> AxpResult<()> {
         if gpio != 4 {
             return Err(AxpError::UnsupportedGpio(gpio));
@@ -370,6 +468,13 @@ impl<'a> Axp192<'a> {
     /// Drive `gpio` (GPIO3 or GPIO4). Open-drain: `true` floats the pin (an
     /// external pull-up takes the line high), `false` pulls it to ground. A
     /// reset line is thus asserted with `false` and released with `true`.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     device.set_gpio_open_drain_output(1).unwrap();
+    ///     device.set_gpio(1, false).unwrap();
+    /// }
+    /// ```
     pub fn set_gpio(&self, gpio: u8, high: bool) -> AxpResult<()> {
         if !(GPIO34_BASE..=4).contains(&gpio) {
             return Err(AxpError::UnsupportedGpio(gpio));
@@ -385,6 +490,13 @@ impl<'a> Axp192<'a> {
     ///
     /// Requires [`enable_battery_adc`](Self::enable_battery_adc) first, else the
     /// ADC registers read zero.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     device.enable_battery_adc().unwrap();
+    ///     let millivolts = device.battery_millivolts().unwrap();
+    /// }
+    /// ```
     pub fn battery_millivolts(&self) -> AxpResult<u16> {
         let mut b = [0; 2];
         self.bus.read_regs(REG_BAT_VOLTAGE_HI, &mut b)?;
@@ -393,6 +505,13 @@ impl<'a> Axp192<'a> {
 
     /// Enable the battery ADC first and allow one conversion. Read all
     /// three measurements in one burst. An absent battery has no estimate.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     device.enable_battery_adc().unwrap();
+    ///     let battery = device.battery().unwrap();
+    /// }
+    /// ```
     pub fn battery(&self) -> AxpResult<Option<Battery>> {
         let status = self.charge_status()?;
         if status & BATTERY_PRESENT == 0 {
@@ -414,6 +533,12 @@ impl<'a> Axp192<'a> {
     /// Poll the latched PEK events. Core2 v1.0 leaves AXP192 IRQ pin 48
     /// unconnected. Acknowledge only observed button bits (write one to clear).
     /// Does not change the PMIC's power-off policy.
+    ///
+    /// ```no_run
+    /// fn example(device: &axp192::Axp192<'_>) {
+    ///     let press = device.take_power_button().unwrap();
+    /// }
+    /// ```
     pub fn take_power_button(&self) -> AxpResult<PowerButton> {
         let flags = self.bus.read_reg(REG_IRQ_STATUS_3)? & 3;
         if flags != 0 {

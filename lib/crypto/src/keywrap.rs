@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Transport key material with a shared wrapping key. Only consume the
+//! unwrapped bytes after [`aes_unwrap`] reports success.
+//!
 //! AES Key Wrap, from RFC 3394.
 //!
 //! How the group key reaches a station: handshake message 3 carries the GTK
@@ -59,6 +62,13 @@ impl Kek {
 /// Wrap `plaintext` (a whole number of 8-byte blocks, at least one) under
 /// `kek`, writing `plaintext.len() + 8` bytes into `out`. Returns the number
 /// of bytes written, or `None` if the sizes are wrong.
+///
+/// ```rust
+/// let kek = [1; 16];
+/// let mut wrapped = [0; 24];
+/// let n = crypto::aes_wrap(&kek, &[2; 16], &mut wrapped).unwrap();
+/// assert_eq!(n, 24);
+/// ```
 pub fn aes_wrap(kek: &[u8], plaintext: &[u8], out: &mut [u8]) -> Option<usize> {
     let n = plaintext.len() / 8;
     if plaintext.is_empty() || plaintext.len() % 8 != 0 || out.len() < plaintext.len() + 8 {
@@ -93,6 +103,15 @@ pub fn aes_wrap(kek: &[u8], plaintext: &[u8], out: &mut [u8]) -> Option<usize> {
 /// Unwrap `wrapped` under `kek`, writing `wrapped.len() - 8` plaintext bytes
 /// into `out`. Verifies the integrity value; on mismatch nothing usable is
 /// left in `out` and [`UnwrapError::Integrity`] is returned.
+///
+/// ```rust
+/// let kek = [1; 16];
+/// let mut wrapped = [0; 24];
+/// let n = crypto::aes_wrap(&kek, &[2; 16], &mut wrapped).unwrap();
+/// let mut key = [0; 16];
+/// crypto::aes_unwrap(&kek, &wrapped[..n], &mut key).unwrap();
+/// assert_eq!(key, [2; 16]);
+/// ```
 pub fn aes_unwrap(kek: &[u8], wrapped: &[u8], out: &mut [u8]) -> Result<usize, UnwrapError> {
     if wrapped.len() < 16 || wrapped.len() % 8 != 0 {
         return Err(UnwrapError::BadLength);

@@ -313,7 +313,7 @@ impl<'a> Ctx<'a> {
         out.push('\n');
 
         if let Some(docs) = &item.docs {
-            out.push_str(docs);
+            out.push_str(&site_docs(docs));
             out.push_str("\n\n");
         }
 
@@ -393,10 +393,48 @@ impl<'a> Ctx<'a> {
                 let _ = writeln!(out, "```rust\n{sig}\n```\n");
             }
             if let Some(docs) = &item.docs {
-                out.push_str(docs);
+                out.push_str(&site_docs(docs));
                 out.push_str("\n\n");
             }
             self.related(out, item);
+            self.methods(out, item, &name);
+        }
+    }
+
+    /// Trait methods are direct children. Inherent methods live under impls.
+    /// Skip trait impls (including blanket impls) to avoid duplicating them.
+    fn methods(&self, out: &mut String, owner: &Item, name: &str) {
+        let ids = match &owner.inner {
+            ItemEnum::Struct(s) => &s.impls,
+            ItemEnum::Enum(e) => &e.impls,
+            ItemEnum::Trait(t) => {
+                self.method_docs(out, name, &t.items, true);
+                return;
+            }
+            _ => return,
+        };
+        for id in ids {
+            if let Some(Item { inner: ItemEnum::Impl(block), .. }) = self.krate.index.get(id) {
+                if block.trait_.is_none() {
+                    self.method_docs(out, name, &block.items, false);
+                }
+            }
+        }
+    }
+
+    fn method_docs(&self, out: &mut String, owner: &str, ids: &[Id], in_trait: bool) {
+        for id in ids {
+            let Some(method) = self.krate.index.get(id) else { continue };
+            if !matches!(method.inner, ItemEnum::Function(_))
+                || (!in_trait && method.visibility != rustdoc_types::Visibility::Public)
+            {
+                continue;
+            }
+            let (Some(name), Some(docs)) = (&method.name, &method.docs) else { continue };
+            let sig = self.signature(method);
+            let _ = writeln!(out, "#### {owner}::{name}\n\n```rust\n{sig}\n```\n");
+            let _ = writeln!(out, "{}\n", site_docs(docs));
+            self.related(out, method);
         }
     }
 
@@ -904,6 +942,33 @@ fn sanitize(s: &str) -> String {
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect::<String>()
         .to_lowercase()
+}
+
+/// Render rustdoc's test directives as Rust fences and omit hidden setup.
+fn site_docs(docs: &str) -> String {
+    let mut rust = false;
+    let mut lines = Vec::new();
+    for line in docs.lines() {
+        match line.trim() {
+            "```rust" | "```no_run" | "```ignore" | "```compile_fail" => {
+                rust = true;
+                lines.push("```rust");
+            }
+            "```" => {
+                rust = false;
+                lines.push(line);
+            }
+            hidden if rust && (hidden == "#" || hidden.starts_with("# ")) => {}
+            _ => lines.push(line),
+        }
+    }
+    lines.join("\n")
+}
+
+#[test]
+fn hides_only_rust_setup() {
+    let docs = "# Usage\n```no_run\n# use api::task;\ntask::yield_now();\n```\n```sh\n# comment\n```";
+    assert_eq!(site_docs(docs), "# Usage\n```rust\ntask::yield_now();\n```\n```sh\n# comment\n```");
 }
 
 fn first_line(docs: Option<&str>) -> String {

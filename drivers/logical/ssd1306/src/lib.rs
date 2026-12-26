@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Initialize the display once with [`Ssd1306::init`], then show a reading
+//! with [`Ssd1306::print_temp`].
+//!
 //! SSD1306 OLED display driver (128x64, I2C).
 //!
 //! Layer 3 logical driver — knows nothing about the bus or MCU.
@@ -68,6 +71,12 @@ impl<'a> Ssd1306<'a> {
     ///
     /// Takes anything that converts into a [`BusHandle`], so a caller passes a
     /// plain `&bus`: `Ssd1306::new(&bus)`.
+    ///
+    /// ```no_run
+    /// fn example(bus: api::BusHandle<'_>) {
+    ///     let device = ssd1306::Ssd1306::new(bus);
+    /// }
+    /// ```
     pub fn new(bus: impl Into<BusHandle<'a>>) -> Self {
         Self { bus: bus.into(), width: 128, height: 64, pages: 8 }
     }
@@ -86,6 +95,12 @@ impl<'a> Ssd1306<'a> {
     /// flashing stale/garbage RAM contents on first power-up. No
     /// discrepancies against the datasheet were found in this sequence;
     /// every command/value pair below is annotated with what it means.
+    ///
+    /// ```no_run
+    /// fn example(device: &ssd1306::Ssd1306<'_>) {
+    ///     device.init().unwrap();
+    /// }
+    /// ```
     pub fn init(&self) -> BusResult<()> {
         self.cmd(CMD_DISPLAY_OFF)?;
         self.cmd(CMD_SET_DISPLAY_CLOCK)?;
@@ -117,6 +132,12 @@ impl<'a> Ssd1306<'a> {
     }
 
     /// Clear the display (fill with zeros).
+    ///
+    /// ```no_run
+    /// fn example(device: &ssd1306::Ssd1306<'_>) {
+    ///     device.clear().unwrap();
+    /// }
+    /// ```
     pub fn clear(&self) -> BusResult<()> {
         let total = self.width as u16 * self.pages as u16;
         self.cmd(CMD_SET_COL_ADDR)?;
@@ -180,6 +201,12 @@ impl<'a> Ssd1306<'a> {
     /// Render a temperature reading as text (e.g. "-12.3" or "25.9") on
     /// page 0 using a 5x7 font, rather than a length-coded bar. Values
     /// outside +/-99.9 are clamped rather than silently wrapped/truncated.
+    ///
+    /// ```no_run
+    /// fn example(device: &ssd1306::Ssd1306<'_>) {
+    ///     device.print_temp(23.5).unwrap();
+    /// }
+    /// ```
     pub fn print_temp(&self, temp_c: f32) -> BusResult<()> {
         self.clear()?;
 

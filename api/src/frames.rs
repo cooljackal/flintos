@@ -12,6 +12,12 @@ pub struct Frames<'a, const N: usize> {
 }
 
 impl<'a, const N: usize> Frames<'a, N> {
+    /// ```no_run
+    /// fn example(uart: &dyn api::ByteStream) {
+    ///     let mut frames = api::frames::Frames::<9>::new(uart);
+    ///     let reading = frames.poll(|frame| frame.starts_with(&[0x59, 0x59]));
+    /// }
+    /// ```
     pub fn new(port: &'a dyn ByteStream) -> Self {
         Self {
             port,
@@ -23,6 +29,13 @@ impl<'a, const N: usize> Frames<'a, N> {
     /// Consume at most N bytes, stopping at the first valid frame. Slide
     /// past corrupt data one byte at a time so overlapping headers survive.
     /// A line error invalidates the pending frame and is reported once.
+    ///
+    /// ```no_run
+    /// fn example(uart: &dyn api::ByteStream) {
+    ///     let mut frames = api::frames::Frames::<9>::new(uart);
+    ///     let reading = frames.poll(|frame| frame.starts_with(&[0x59, 0x59]));
+    /// }
+    /// ```
     pub fn poll(&mut self, valid: fn(&[u8; N]) -> bool) -> Result<Option<[u8; N]>, StreamErrors> {
         self.check_line()?;
         let mut budget = N;

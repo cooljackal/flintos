@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Draw RGB565 pixels through a board-provided display interface. Initialize
+//! the panel before drawing, and use [`Ili9342c::blit`] for a block of pixels.
+//!
 //! ILI9342C — a 320×240 RGB565 SPI TFT controller.
 //!
 //! The display on the M5Stack Core2. Layer 3: it knows the ILI9342C command set
@@ -13,7 +16,7 @@
 //!
 //! There is no framebuffer. A 320×240×2 frame is 150 KB — more than the ESP32's
 //! DMA-reachable DRAM — so this driver *streams*: it opens one SPI transaction
-//! per fill or blit ([`DisplayInterface::start`]/[`end`]), sets the address
+//! per fill or blit ([`DisplayInterface::start`]/[`DisplayInterface::end`]), sets the address
 //! window, and lets the interface DMA the pixels. A solid fill costs no
 //! per-pixel CPU work (the interface repeats one packed color); a blit hands the
 //! interface the caller's pixels and the interface overlaps converting the next
@@ -39,6 +42,10 @@ use api::display::{DisplayError, DisplayInterface};
 /// blit buffer is a `&[u16]` with no conversion), and this module builds them.
 pub mod color {
     /// Pack 8-bit r/g/b into RGB565.
+    ///
+    /// ```rust
+    /// assert_eq!(ili9342c::color::rgb565(255, 0, 0), 0xf800);
+    /// ```
     pub const fn rgb565(r: u8, g: u8, b: u8) -> u16 {
         (((r as u16) & 0xF8) << 8) | (((g as u16) & 0xFC) << 3) | ((b as u16) >> 3)
     }
@@ -162,6 +169,12 @@ pub struct Ili9342c<I: DisplayInterface> {
 
 impl<I: DisplayInterface> Ili9342c<I> {
     /// Wrap an interface. Call [`init`](Self::init) before drawing.
+    ///
+    /// ```no_run
+    /// fn example(io: impl api::DisplayInterface, cfg: ili9342c::Config) {
+    ///     let lcd = ili9342c::Ili9342c::new(io, cfg);
+    /// }
+    /// ```
     pub fn new(iface: I, cfg: Config) -> Self {
         let (width, height) = if swaps_axes(cfg.rotation) {
             (cfg.height, cfg.width)
@@ -172,11 +185,23 @@ impl<I: DisplayInterface> Ili9342c<I> {
     }
 
     /// The visible width after rotation.
+    ///
+    /// ```no_run
+    /// fn example(lcd: &mut ili9342c::Ili9342c<impl api::DisplayInterface>) {
+    ///     let width = lcd.width();
+    /// }
+    /// ```
     pub fn width(&self) -> u16 {
         self.width
     }
 
     /// The visible height after rotation.
+    ///
+    /// ```no_run
+    /// fn example(lcd: &mut ili9342c::Ili9342c<impl api::DisplayInterface>) {
+    ///     let height = lcd.height();
+    /// }
+    /// ```
     pub fn height(&self) -> u16 {
         self.height
     }
@@ -189,6 +214,12 @@ impl<I: DisplayInterface> Ili9342c<I> {
     /// ties reset high passes a no-op. `delay_ms` is the RTOS's millisecond sleep
     /// — the datasheet's reset and sleep-out settling times belong to the caller,
     /// not this driver.
+    ///
+    /// ```no_run
+    /// fn example(lcd: &mut ili9342c::Ili9342c<impl api::DisplayInterface>, reset: fn(bool)) {
+    ///     lcd.init(reset, api::task::sleep_ms).unwrap();
+    /// }
+    /// ```
     pub fn init(
         &mut self,
         mut reset: impl FnMut(bool),
@@ -215,11 +246,25 @@ impl<I: DisplayInterface> Ili9342c<I> {
     }
 
     /// Fill the whole screen with one color.
+    ///
+    /// ```no_run
+    /// fn example(lcd: &mut ili9342c::Ili9342c<impl api::DisplayInterface>) {
+    ///     let red = ili9342c::color::rgb565(255, 0, 0);
+    ///     lcd.fill_screen(red).unwrap();
+    /// }
+    /// ```
     pub fn fill_screen(&mut self, color: u16) -> Result<(), DisplayError> {
         self.fill_rect(0, 0, self.width, self.height, color)
     }
 
     /// Fill a rectangle with one color. A no-op if the rectangle is empty.
+    ///
+    /// ```no_run
+    /// fn example(lcd: &mut ili9342c::Ili9342c<impl api::DisplayInterface>) {
+    ///     let red = ili9342c::color::rgb565(255, 0, 0);
+    ///     lcd.fill_rect(4, 4, 12, 8, red).unwrap();
+    /// }
+    /// ```
     pub fn fill_rect(
         &mut self,
         x: u16,
@@ -240,6 +285,13 @@ impl<I: DisplayInterface> Ili9342c<I> {
 
     /// Copy a buffer of RGB565 pixels into a rectangle, row-major from the
     /// top-left. `pixels.len()` must equal `w * h`.
+    ///
+    /// ```no_run
+    /// fn example(lcd: &mut ili9342c::Ili9342c<impl api::DisplayInterface>) {
+    ///     let red = ili9342c::color::rgb565(255, 0, 0);
+    ///     lcd.blit(0, 0, 2, 1, &[red, 0]).unwrap();
+    /// }
+    /// ```
     pub fn blit(
         &mut self,
         x: u16,
@@ -263,6 +315,13 @@ impl<I: DisplayInterface> Ili9342c<I> {
 
     /// Set a single pixel. Convenience over [`fill_rect`](Self::fill_rect) of a
     /// 1×1 region — not a fast path; a run of these is far slower than one blit.
+    ///
+    /// ```no_run
+    /// fn example(lcd: &mut ili9342c::Ili9342c<impl api::DisplayInterface>) {
+    ///     let red = ili9342c::color::rgb565(255, 0, 0);
+    ///     lcd.draw_pixel(8, 8, red).unwrap();
+    /// }
+    /// ```
     pub fn draw_pixel(&mut self, x: u16, y: u16, color: u16) -> Result<(), DisplayError> {
         self.fill_rect(x, y, 1, 1, color)
     }

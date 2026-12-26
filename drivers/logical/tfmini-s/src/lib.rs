@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Read distance samples from a UART. Keep [`TfminiS`] across calls to
+//! [`TfminiS::poll`] so a split frame can complete.
+//!
 //! Benewake TFmini-S, standard centimetre output, 115200 baud 8N1.
 //! [Tables 7 and 8](https://en.benewake.com/uploadfiles/2024/04/20240426140053930.pdf).
 
@@ -10,12 +13,23 @@ use api::{frames::Frames, ByteStream, StreamErrors};
 pub struct TfminiS<'a>(Frames<'a, 9>);
 
 impl<'a> TfminiS<'a> {
+    /// ```no_run
+    /// fn example(uart: &dyn api::ByteStream) {
+    ///     let device = tfmini_s::TfminiS::new(uart);
+    /// }
+    /// ```
     pub fn new(port: &'a dyn ByteStream) -> Self {
         Self(Frames::new(port))
     }
 
     /// Read at most one frame's worth of bytes. Poll again after noise,
     /// checksum failures or an incomplete sample return `Ok(None)`.
+    ///
+    /// ```no_run
+    /// fn example(device: &mut tfmini_s::TfminiS<'_>) {
+    ///     let next_sample = device.poll().unwrap();
+    /// }
+    /// ```
     pub fn poll(&mut self) -> Result<Option<Reading>, StreamErrors> {
         Ok(self.0.poll(valid)?.map(decode))
     }

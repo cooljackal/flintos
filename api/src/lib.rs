@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Start here for tasks, timing, shared state and device access from an application.
+//! Import [`prelude`] for the common names or choose a module below.
+//!
 //! FlintOS public API crate.
 //!
 //! This crate provides the user-facing primitives:

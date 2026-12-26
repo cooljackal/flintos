@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Connect a hardware pulse emitter to [`Ws2812`] to drive a strip through
+//! the [`LedStrip` interface](https://flintos.dev/api/led-strip/). For panels
+//! wired in rows, use [`led_matrix::Layout`](https://flintos.dev/api/led-matrix/).
+//!
 //! WS2812 / SK6812 addressable LEDs.
 //!
 //! Layer 3: this knows the LED's wire protocol and nothing about the chip
@@ -45,6 +49,11 @@ pub use led_strip::{Dimmable, LedStrip, Rgb, StripError};
 /// The single most common way to get these parts wrong, and it fails by
 /// showing the right brightness in the wrong colour, which reads like a
 /// hardware fault.
+///
+/// ```rust
+/// use ws2812::*;
+/// assert_eq!(to_grb(Rgb::new(1, 2, 3)), [2, 1, 3]);
+/// ```
 pub const fn to_grb(c: Rgb) -> [u8; 3] {
     [c.g, c.r, c.b]
 }
@@ -78,6 +87,12 @@ impl Timing {
 /// Separated from any peripheral so the conversion can be tested: a rounding
 /// error here is a pulse outside tolerance, and the symptom is a wrong colour
 /// rather than an error.
+///
+/// ```rust
+/// use ws2812::*;
+/// let (high, low) = bit_ticks(true, Timing::WS2812, 25);
+/// assert!(high > 0 && low > 0);
+/// ```
 pub const fn bit_ticks(bit: bool, t: Timing, ns_per_tick: u32) -> (u16, u16) {
     let (h, l) = if bit {
         (t.one_high_ns, t.one_low_ns)
@@ -93,6 +108,12 @@ pub const fn bit_ticks(bit: bool, t: Timing, ns_per_tick: u32) -> (u16, u16) {
 }
 
 /// Number of bits a frame of `led_count` LEDs occupies.
+///
+/// ```rust
+/// use ws2812::*;
+/// let slots = frame_bits(8);
+/// assert!(slots >= 8 * 24);
+/// ```
 pub const fn frame_bits(led_count: usize) -> usize {
     led_count * 24
 }
@@ -103,6 +124,13 @@ pub const fn frame_bits(led_count: usize) -> usize {
 /// Returns how many entries were written, or `None` if `out` is too small —
 /// never a partial frame. A truncated frame lights some LEDs and leaves the
 /// rest holding their previous colour, which looks like a wiring fault.
+///
+/// ```rust
+/// use ws2812::*;
+/// let mut pulses = [(0, 0); frame_bits(1)];
+/// let used = encode(&[Rgb::new(8, 0, 0)], Timing::WS2812, 25, &mut pulses);
+/// assert_eq!(used, Some(pulses.len()));
+/// ```
 pub fn encode(
     colours: &[Rgb],
     timing: Timing,
@@ -144,15 +172,55 @@ pub fn encode(
 /// already.
 pub trait PulseEmitter {
     /// Nanoseconds per tick, so the driver can convert its pulse widths.
+    ///
+    /// ```no_run
+    /// fn send_black(output: &mut impl ws2812::PulseEmitter) {
+    ///     let ticks = output.ns_per_tick();
+    ///     let pulse = ws2812::bit_ticks(false, ws2812::Timing::WS2812, ticks);
+    ///     output.begin().unwrap();
+    ///     output.emit(&[pulse; 24]).unwrap();
+    ///     output.finish().unwrap();
+    /// }
+    /// ```
     fn ns_per_tick(&self) -> u32;
 
     /// Begin a frame, discarding anything staged before.
+    ///
+    /// ```no_run
+    /// fn send_black(output: &mut impl ws2812::PulseEmitter) {
+    ///     let ticks = output.ns_per_tick();
+    ///     let pulse = ws2812::bit_ticks(false, ws2812::Timing::WS2812, ticks);
+    ///     output.begin().unwrap();
+    ///     output.emit(&[pulse; 24]).unwrap();
+    ///     output.finish().unwrap();
+    /// }
+    /// ```
     fn begin(&mut self) -> Result<(), StripError>;
 
     /// Append `pulses` as (high ticks, low ticks) pairs to the staged frame.
+    ///
+    /// ```no_run
+    /// fn send_black(output: &mut impl ws2812::PulseEmitter) {
+    ///     let ticks = output.ns_per_tick();
+    ///     let pulse = ws2812::bit_ticks(false, ws2812::Timing::WS2812, ticks);
+    ///     output.begin().unwrap();
+    ///     output.emit(&[pulse; 24]).unwrap();
+    ///     output.finish().unwrap();
+    /// }
+    /// ```
     fn emit(&mut self, pulses: &[(u16, u16)]) -> Result<(), StripError>;
 
     /// Send the staged frame and hold the line low long enough to latch.
+    ///
+    /// ```no_run
+    /// fn send_black(output: &mut impl ws2812::PulseEmitter) {
+    ///     let ticks = output.ns_per_tick();
+    ///     let pulse = ws2812::bit_ticks(false, ws2812::Timing::WS2812, ticks);
+    ///     output.begin().unwrap();
+    ///     output.emit(&[pulse; 24]).unwrap();
+    ///     output.finish().unwrap();
+    /// }
+    /// ```
     fn finish(&mut self) -> Result<(), StripError>;
 }
 
@@ -168,11 +236,23 @@ pub struct Ws2812<E: PulseEmitter, const N: usize> {
 }
 
 impl<E: PulseEmitter, const N: usize> Ws2812<E, N> {
+    /// ```no_run
+    /// fn example(output: impl ws2812::PulseEmitter) {
+    ///     let strip = ws2812::Ws2812::<_, 8>::new(output);
+    /// }
+    /// ```
     pub const fn new(emitter: E) -> Self {
         Self { pixels: [Rgb::OFF; N], emitter }
     }
 
     /// The emitter back, for a caller that needs it after the strip is done.
+    ///
+    /// ```no_run
+    /// fn example(output: impl ws2812::PulseEmitter) {
+    ///     let strip = ws2812::Ws2812::<_, 8>::new(output);
+    ///     let output = strip.release();
+    /// }
+    /// ```
     pub fn release(self) -> E {
         self.emitter
     }

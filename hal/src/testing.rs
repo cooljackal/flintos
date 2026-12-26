@@ -36,6 +36,11 @@ pub struct RegBus {
 
 impl RegBus {
     /// A device pre-loaded with `regs`.
+    ///
+    /// ```rust
+    /// let sensor = hal::testing::RegBus::new(&[(0x75, 0x19)]);
+    /// assert_eq!(sensor.get(0x75), Some(0x19));
+    /// ```
     pub fn new(regs: &[(u8, u8)]) -> Self {
         Self {
             regs: Mutex::new(regs.to_vec()),
@@ -46,21 +51,47 @@ impl RegBus {
     }
 
     /// The value at `reg`, if the file holds it.
+    ///
+    /// ```rust
+    /// let sensor = hal::testing::RegBus::new(&[(0x75, 0x19)]);
+    /// assert_eq!(sensor.get(0x75), Some(0x19));
+    /// ```
     pub fn get(&self, reg: u8) -> Option<u8> {
         self.regs.lock().unwrap().iter().find(|(r, _)| *r == reg).map(|(_, v)| *v)
     }
 
     /// The starting register of every read, in order — "what was asked".
+    ///
+    /// ```rust
+    /// let sensor = hal::testing::RegBus::new(&[(0x75, 0x19)]);
+    /// let handle = hal::bus::BusHandle::new(&sensor);
+    /// assert_eq!(handle.read_reg(0x75), Ok(0x19));
+    /// assert_eq!(sensor.reads(), [0x75]);
+    /// ```
     pub fn reads(&self) -> Vec<u8> {
         self.reads.lock().unwrap().clone()
     }
 
     /// Every `[register, value]` write, in order.
+    ///
+    /// ```rust
+    /// let sensor = hal::testing::RegBus::new(&[(0x75, 0x19)]);
+    /// let handle = hal::bus::BusHandle::new(&sensor);
+    /// handle.write_reg(0x6b, 1).unwrap();
+    /// assert_eq!(sensor.writes(), [(0x6b, 1)]);
+    /// ```
     pub fn writes(&self) -> Vec<(u8, u8)> {
         self.writes.lock().unwrap().clone()
     }
 
     /// The raw bytes of every write op, concatenated in order.
+    ///
+    /// ```rust
+    /// let sensor = hal::testing::RegBus::new(&[(0x75, 0x19)]);
+    /// let handle = hal::bus::BusHandle::new(&sensor);
+    /// handle.write_reg(0x6b, 1).unwrap();
+    /// assert_eq!(sensor.write_bytes(), [0x6b, 1]);
+    /// ```
     pub fn write_bytes(&self) -> Vec<u8> {
         self.write_bytes.lock().unwrap().clone()
     }
@@ -121,11 +152,22 @@ pub struct WriteLog {
 }
 
 impl WriteLog {
+    /// ```rust
+    /// let lcd = hal::testing::WriteLog::new();
+    /// hal::bus::BusHandle::new(&lcd).write(&[0xae]).unwrap();
+    /// assert_eq!(lcd.transactions(), [vec![0xae]]);
+    /// ```
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Every write transaction, in order.
+    ///
+    /// ```rust
+    /// let lcd = hal::testing::WriteLog::new();
+    /// hal::bus::BusHandle::new(&lcd).write(&[0xae]).unwrap();
+    /// assert_eq!(lcd.transactions(), [vec![0xae]]);
+    /// ```
     pub fn transactions(&self) -> Vec<Vec<u8>> {
         self.transactions.lock().unwrap().clone()
     }

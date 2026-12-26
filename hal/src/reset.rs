@@ -17,6 +17,13 @@ pub trait PanicRecovery {
     ///
     /// # Safety
     /// An implementation may change reset routing and arm a hardware watchdog.
+    ///
+    /// ```no_run
+    /// use hal::reset::*;
+    /// unsafe fn example<T: PanicRecovery>() {
+    ///     let armed = unsafe { T::arm_panic_recovery(2_000) };
+    /// }
+    /// ```
     unsafe fn arm_panic_recovery(_timeout_ms: u32) -> bool {
         false
     }

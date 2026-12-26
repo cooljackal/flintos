@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Authenticate a message when a protocol specifies AES-CMAC. The returned
+//! tag covers the supplied bytes and does not encrypt them.
+//!
 //! AES-CMAC, from RFC 4493 (a.k.a. OMAC1).
 //!
 //! The message integrity check on WPA2 EAPOL-Key frames that use the
@@ -37,6 +40,10 @@ fn dbl(block: &[u8; 16]) -> [u8; 16] {
 }
 
 /// AES-128-CMAC of `msg` under `key`. Sixteen-byte tag.
+///
+/// ```rust
+/// let tag = crypto::aes_cmac(&[1; 16], b"packet");
+/// ```
 pub fn aes_cmac(key: &[u8; 16], msg: &[u8]) -> [u8; 16] {
     let cipher = Aes128::new(key);
 

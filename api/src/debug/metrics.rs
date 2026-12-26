@@ -28,6 +28,11 @@ pub struct Counter {
 
 impl Counter {
     /// Define a named counter.
+    ///
+    /// ```rust
+    /// let packets = api::Counter::new("packets");
+    /// assert_eq!(packets.read(), 0);
+    /// ```
     pub const fn new(name: &'static str) -> Self {
         Self {
             name,
@@ -36,21 +41,44 @@ impl Counter {
     }
 
     /// Increment by 1.
+    ///
+    /// ```rust
+    /// let packets = api::Counter::new("packets");
+    /// packets.increment();
+    /// assert_eq!(packets.read(), 1);
+    /// ```
     pub fn increment(&self) {
         self.value.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Increment by `n`.
+    ///
+    /// ```rust
+    /// let packets = api::Counter::new("packets");
+    /// packets.increment_by(8);
+    /// assert_eq!(packets.read(), 8);
+    /// ```
     pub fn increment_by(&self, n: u32) {
         self.value.fetch_add(n, Ordering::Relaxed);
     }
 
     /// Read the current value.
+    ///
+    /// ```rust
+    /// let packets = api::Counter::new("packets");
+    /// packets.increment();
+    /// assert_eq!(packets.read(), 1);
+    /// ```
     pub fn read(&self) -> u32 {
         self.value.load(Ordering::Relaxed)
     }
 
     /// Return the name.
+    ///
+    /// ```rust
+    /// let packets = api::Counter::new("packets");
+    /// assert_eq!(packets.name(), "packets");
+    /// ```
     pub fn name(&self) -> &'static str {
         self.name
     }
@@ -64,6 +92,11 @@ pub struct Gauge {
 
 impl Gauge {
     /// Define a named gauge.
+    ///
+    /// ```rust
+    /// let pending = api::Gauge::new("pending");
+    /// assert_eq!(pending.read(), 0);
+    /// ```
     pub const fn new(name: &'static str) -> Self {
         Self {
             name,
@@ -72,16 +105,33 @@ impl Gauge {
     }
 
     /// Set the gauge value.
+    ///
+    /// ```rust
+    /// let pending = api::Gauge::new("pending");
+    /// pending.set(4);
+    /// assert_eq!(pending.read(), 4);
+    /// ```
     pub fn set(&self, val: u32) {
         self.value.store(val, Ordering::Relaxed);
     }
 
     /// Read the current value.
+    ///
+    /// ```rust
+    /// let pending = api::Gauge::new("pending");
+    /// pending.set(1);
+    /// assert_eq!(pending.read(), 1);
+    /// ```
     pub fn read(&self) -> u32 {
         self.value.load(Ordering::Relaxed)
     }
 
     /// Return the name.
+    ///
+    /// ```rust
+    /// let pending = api::Gauge::new("pending");
+    /// assert_eq!(pending.name(), "pending");
+    /// ```
     pub fn name(&self) -> &'static str {
         self.name
     }

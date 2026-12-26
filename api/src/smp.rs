@@ -14,6 +14,10 @@ pub use hal::CoreId;
 /// Reads a per-core register, so it is valid from task or trap context and
 /// changes across a migration — hold the result no longer than the work that
 /// depends on staying put.
+///
+/// ```no_run
+/// let index = api::smp::current_core().index();
+/// ```
 pub fn current_core() -> CoreId {
     extern "Rust" {
         fn _flint_sys_current_core() -> u8;

@@ -82,6 +82,12 @@ pub enum Signal {
 
 impl Signal {
     /// The controller instance this signal belongs to.
+    ///
+    /// ```rust
+    /// use hal::pinmux::*;
+    /// let tx = Signal::UartTx(1);
+    /// let instance = tx.instance();
+    /// ```
     pub fn instance(&self) -> u8 {
         match self {
             Signal::UartTx(n)
@@ -107,6 +113,12 @@ impl Signal {
     /// I2C signals are both: the controller drives them low and releases them
     /// to be pulled high, and it reads them back for arbitration and clock
     /// stretching. Routing them needs an input path *and* an output path.
+    ///
+    /// ```rust
+    /// use hal::pinmux::*;
+    /// let tx = Signal::UartTx(1);
+    /// let direction = tx.direction();
+    /// ```
     pub fn direction(&self) -> SignalDirection {
         match self {
             Signal::UartTx(_)
@@ -200,6 +212,11 @@ impl PinConfig {
 
     /// This configuration with the pad's input path forced on. For a driver
     /// that drives a pad and reads it back through the same signal route.
+    ///
+    /// ```rust
+    /// use hal::pinmux::*;
+    /// let bidirectional = PinConfig::PUSH_PULL.with_input();
+    /// ```
     pub const fn with_input(mut self) -> Self {
         self.input = true;
         self
@@ -234,12 +251,26 @@ pub trait PinMux {
     /// function list does not include the signal.
     ///
     /// `BusError::InvalidConfig`: crate::bus::BusError::InvalidConfig
+    ///
+    /// ```no_run
+    /// use hal::pinmux::*;
+    /// fn example(pins: &impl PinMux) {
+    ///     let valid = pins.can_route(Signal::UartTx(1), 17).is_ok();
+    /// }
+    /// ```
     fn can_route(&self, signal: Signal, pin: u8) -> BusResult<()>;
 
     /// Route `signal` to `pin`, configuring the pad per `config`.
     ///
     /// Fails with the same errors as [`PinMux::can_route`], which it checks
     /// before touching any register.
+    ///
+    /// ```no_run
+    /// use hal::pinmux::*;
+    /// fn example(pins: &impl PinMux) {
+    ///     pins.route(Signal::UartTx(1), 17, PinConfig::PUSH_PULL).unwrap();
+    /// }
+    /// ```
     fn route(&self, signal: Signal, pin: u8, config: PinConfig) -> BusResult<()>;
 
     /// Whether `pin` is the signal's IO_MUX-native pad — reachable without
@@ -248,6 +279,13 @@ pub trait PinMux {
     /// Native routing has lower latency and, on some silicon, is the only way
     /// to run a bus at its maximum clock. Drivers may use this to warn, or to
     /// cap a requested speed; they are not required to care.
+    ///
+    /// ```no_run
+    /// use hal::pinmux::*;
+    /// fn example(pins: &impl PinMux) {
+    ///     let direct = pins.is_native(Signal::UartTx(1), 17);
+    /// }
+    /// ```
     fn is_native(&self, signal: Signal, pin: u8) -> bool;
 }
 

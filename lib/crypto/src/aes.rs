@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Use block operations when implementing a protocol that specifies AES.
+//! For authenticated packets, see [`crate::ccm`].
+//!
 //! AES, from FIPS 197.
 //!
 //! The block cipher under the second half of WPA2/WPA3: CCMP encrypts data
@@ -152,14 +155,36 @@ pub struct Aes256(Aes);
 
 impl Aes128 {
     /// Expand a 128-bit key.
+    ///
+    /// ```rust
+    /// let cipher = crypto::Aes128::new(&[1; 16]);
+    /// let mut block = [42; 16];
+    /// cipher.encrypt_block(&mut block);
+    /// assert_ne!(block, [42; 16]);
+    /// ```
     pub fn new(key: &[u8; 16]) -> Self {
         Self(Aes::expand(key, 10))
     }
     /// Encrypt one block in place.
+    ///
+    /// ```rust
+    /// let cipher = crypto::Aes128::new(&[1; 16]);
+    /// let mut block = [42; 16];
+    /// cipher.encrypt_block(&mut block);
+    /// assert_ne!(block, [42; 16]);
+    /// ```
     pub fn encrypt_block(&self, block: &mut [u8; 16]) {
         self.0.encrypt_block(block)
     }
     /// Decrypt one block in place.
+    ///
+    /// ```rust
+    /// let cipher = crypto::Aes128::new(&[1; 16]);
+    /// let mut block = [42; 16];
+    /// cipher.encrypt_block(&mut block);
+    /// cipher.decrypt_block(&mut block);
+    /// assert_eq!(block, [42; 16]);
+    /// ```
     pub fn decrypt_block(&self, block: &mut [u8; 16]) {
         self.0.decrypt_block(block)
     }
@@ -167,14 +192,36 @@ impl Aes128 {
 
 impl Aes256 {
     /// Expand a 256-bit key.
+    ///
+    /// ```rust
+    /// let cipher = crypto::Aes256::new(&[1; 32]);
+    /// let mut block = [42; 16];
+    /// cipher.encrypt_block(&mut block);
+    /// assert_ne!(block, [42; 16]);
+    /// ```
     pub fn new(key: &[u8; 32]) -> Self {
         Self(Aes::expand(key, 14))
     }
     /// Encrypt one block in place.
+    ///
+    /// ```rust
+    /// let cipher = crypto::Aes256::new(&[1; 32]);
+    /// let mut block = [42; 16];
+    /// cipher.encrypt_block(&mut block);
+    /// assert_ne!(block, [42; 16]);
+    /// ```
     pub fn encrypt_block(&self, block: &mut [u8; 16]) {
         self.0.encrypt_block(block)
     }
     /// Decrypt one block in place.
+    ///
+    /// ```rust
+    /// let cipher = crypto::Aes256::new(&[1; 32]);
+    /// let mut block = [42; 16];
+    /// cipher.encrypt_block(&mut block);
+    /// cipher.decrypt_block(&mut block);
+    /// assert_eq!(block, [42; 16]);
+    /// ```
     pub fn decrypt_block(&self, block: &mut [u8; 16]) {
         self.0.decrypt_block(block)
     }

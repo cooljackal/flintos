@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Write effects against [`LedStrip`] so the same drawing code can drive a
+//! [`ws2812::Ws2812`](https://flintos.dev/api/ws2812/) or a test strip.
+//! For two-dimensional coordinates, use
+//! `led_matrix::Layout` before calling [`LedStrip::set`].
+//!
 //! What an addressable LED strip promises, and code written against it.
 //!
 //! A `lib/` crate: no registers, no part numbers, no pins. It defines the
@@ -50,6 +55,10 @@ impl Rgb {
     pub const BLUE: Self = Self { r: 0, g: 0, b: 255 };
     pub const WHITE: Self = Self { r: 255, g: 255, b: 255 };
 
+    /// ```rust
+    /// use led_strip::Rgb;
+    /// let amber = Rgb::new(255, 128, 0);
+    /// ```
     pub const fn new(r: u8, g: u8, b: u8) -> Self {
         Self { r, g, b }
     }
@@ -58,6 +67,11 @@ impl Rgb {
     ///
     /// Software dimming: it costs colour depth, which is why [`Dimmable`]
     /// exists for chips that can do it in hardware instead.
+    ///
+    /// ```rust
+    /// use led_strip::Rgb;
+    /// assert_eq!(Rgb::new(200, 0, 0).dim(50), Rgb::new(100, 0, 0));
+    /// ```
     pub const fn dim(self, pct: u8) -> Self {
         let p = if pct > 100 { 100 } else { pct } as u16;
         Self {
@@ -72,6 +86,11 @@ impl Rgb {
     /// The one piece of colour maths every LED project rewrites. Integer only:
     /// there is no FPU on this class of part, and a software float here would
     /// cost more than the effect.
+    ///
+    /// ```rust
+    /// use led_strip::Rgb;
+    /// let accent = Rgb::from_hue(85);
+    /// ```
     pub const fn from_hue(hue: u8) -> Self {
         // Three 85-wide sectors, each fading one channel out and another in.
         let sector = hue / 85;
@@ -103,9 +122,21 @@ pub enum StripError {
 /// are either the chip's business or a separate promise.
 pub trait LedStrip {
     /// How many pixels the strip has.
+    ///
+    /// ```no_run
+    /// fn example(strip: &mut impl led_strip::LedStrip) {
+    ///     let pixels = strip.len();
+    /// }
+    /// ```
     fn len(&self) -> usize;
 
     /// Whether the strip has no pixels.
+    ///
+    /// ```no_run
+    /// fn example(strip: &mut impl led_strip::LedStrip) {
+    ///     assert!(!strip.is_empty());
+    /// }
+    /// ```
     fn is_empty(&self) -> bool {
         self.len() == 0
     }
@@ -115,12 +146,33 @@ pub trait LedStrip {
     /// Staging rather than writing immediately, because these strips are
     /// clocked as a whole frame: there is no way to update one pixel on the
     /// wire, and pretending otherwise would send a full frame per call.
+    ///
+    /// ```no_run
+    /// fn example(strip: &mut impl led_strip::LedStrip) {
+    ///     strip.set(0, led_strip::Rgb::new(0, 32, 0)).unwrap();
+    ///     strip.show().unwrap();
+    /// }
+    /// ```
     fn set(&mut self, index: usize, colour: Rgb) -> Result<(), StripError>;
 
     /// Push the staged frame to the hardware.
+    ///
+    /// ```no_run
+    /// fn example(strip: &mut impl led_strip::LedStrip) {
+    ///     strip.fill(led_strip::Rgb::new(8, 0, 0)).unwrap();
+    ///     strip.show().unwrap();
+    /// }
+    /// ```
     fn show(&mut self) -> Result<(), StripError>;
 
     /// Stage every pixel to one colour.
+    ///
+    /// ```no_run
+    /// fn example(strip: &mut impl led_strip::LedStrip) {
+    ///     strip.fill(led_strip::Rgb::new(0, 0, 8)).unwrap();
+    ///     strip.show().unwrap();
+    /// }
+    /// ```
     fn fill(&mut self, colour: Rgb) -> Result<(), StripError> {
         for i in 0..self.len() {
             self.set(i, colour)?;
@@ -129,6 +181,13 @@ pub trait LedStrip {
     }
 
     /// Stage every pixel off. Does not [`LedStrip::show`].
+    ///
+    /// ```no_run
+    /// fn example(strip: &mut impl led_strip::LedStrip) {
+    ///     strip.clear().unwrap();
+    ///     strip.show().unwrap();
+    /// }
+    /// ```
     fn clear(&mut self) -> Result<(), StripError> {
         self.fill(Rgb::OFF)
     }
@@ -144,6 +203,12 @@ pub trait Dimmable {
     ///
     /// Implementations quantise to whatever the hardware has; APA102 has 5
     /// bits, so 32 distinct levels.
+    ///
+    /// ```no_run
+    /// fn example(strip: &mut impl led_strip::Dimmable) {
+    ///     strip.set_brightness(25).unwrap();
+    /// }
+    /// ```
     fn set_brightness(&mut self, level: u8) -> Result<(), StripError>;
 }
 
@@ -151,6 +216,13 @@ pub trait Dimmable {
 ///
 /// Written once here rather than once per chip, which is the entire reason
 /// [`LedStrip`] exists.
+///
+/// ```no_run
+/// fn example(strip: &mut impl led_strip::LedStrip) {
+///     led_strip::gradient(strip, 32).unwrap();
+///     strip.show().unwrap();
+/// }
+/// ```
 pub fn gradient<S: LedStrip + ?Sized>(strip: &mut S, start_hue: u8) -> Result<(), StripError> {
     let n = strip.len();
     if n == 0 {

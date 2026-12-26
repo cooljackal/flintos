@@ -45,6 +45,13 @@ pub trait DmaReach: Send + Sync {
     /// `len == 0` is vacuously reachable. An implementation must account for the
     /// end of the range, not just its start: a buffer that begins in reachable
     /// memory and runs off the end of it is not reachable.
+    ///
+    /// ```no_run
+    /// use hal::dma::*;
+    /// fn example(map: &impl DmaReach, address: u32) {
+    ///     let can_copy = map.reachable(address, 64);
+    /// }
+    /// ```
     fn reachable(&self, addr: u32, len: u32) -> bool;
 }
 
@@ -54,6 +61,11 @@ pub trait DmaReach: Send + Sync {
 /// memory is a single contiguous window: only `low`/`high` differ per chip.
 /// `len == 0` is vacuously within; a range whose last byte would overflow
 /// `u32` is rejected rather than wrapped.
+///
+/// ```rust
+/// use hal::dma::*;
+/// assert!(range_within(0x1100, 64, 0x1000, 0x2000));
+/// ```
 pub const fn range_within(addr: u32, len: u32, low: u32, high: u32) -> bool {
     if len == 0 {
         return true;
@@ -75,6 +87,12 @@ impl DmaTransferId {
     /// The raw id, for a driver that must stash it somewhere an interrupt
     /// handler can reach — an `AtomicU32`, typically, since the top-half
     /// cannot take a lock.
+    ///
+    /// ```rust
+    /// use hal::dma::*;
+    /// let transfer = DmaTransferId::from_raw(7);
+    /// assert_eq!(transfer.raw(), 7);
+    /// ```
     pub const fn raw(&self) -> u32 {
         self.0
     }
@@ -83,6 +101,12 @@ impl DmaTransferId {
     ///
     /// Zero is not a valid id: the broker counts from one, so a driver can use
     /// it to mean "nothing in flight".
+    ///
+    /// ```rust
+    /// use hal::dma::*;
+    /// let transfer = DmaTransferId::from_raw(7);
+    /// assert_eq!(transfer.raw(), 7);
+    /// ```
     pub const fn from_raw(v: u32) -> Self {
         Self(v)
     }
@@ -109,6 +133,12 @@ impl DmaHandle {
     /// address, size and owner are the broker's invariants (in the DMA pool,
     /// alignment-rounded, owned by the allocating task), and a handle minted
     /// anywhere else asserts them without having earned them.
+    ///
+    /// ```rust
+    /// use hal::dma::*;
+    /// let buffer = DmaHandle::new(0x2000_0000, 512, 3);
+    /// assert_eq!(buffer.size(), 512);
+    /// ```
     pub const fn new(addr: u32, size: u32, owner_task: u32) -> Self {
         Self {
             addr,
@@ -123,16 +153,34 @@ impl DmaHandle {
     /// descriptor or buffer that is neither is the failure this type exists to
     /// prevent. A misaligned address does not fault — the engine transfers the
     /// wrong bytes.
+    ///
+    /// ```rust
+    /// use hal::dma::*;
+    /// let buffer = DmaHandle::new(0x2000_0000, 512, 3);
+    /// assert_eq!(buffer.addr(), 0x2000_0000);
+    /// ```
     pub const fn addr(&self) -> u32 {
         self.addr
     }
 
     /// Size of this buffer in bytes, rounded up to the pool's alignment.
+    ///
+    /// ```rust
+    /// use hal::dma::*;
+    /// let buffer = DmaHandle::new(0x2000_0000, 512, 3);
+    /// assert_eq!(buffer.size(), 512);
+    /// ```
     pub const fn size(&self) -> u32 {
         self.size
     }
 
     /// Task that allocated this buffer, and the only one permitted to use it.
+    ///
+    /// ```rust
+    /// use hal::dma::*;
+    /// let buffer = DmaHandle::new(0x2000_0000, 512, 3);
+    /// assert_eq!(buffer.owner_task(), 3);
+    /// ```
     pub const fn owner_task(&self) -> u32 {
         self.owner_task
     }

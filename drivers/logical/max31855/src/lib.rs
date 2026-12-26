@@ -27,6 +27,12 @@ pub enum Error {
 }
 
 /// Read one complete conversion under a single chip select.
+///
+/// ```no_run
+/// fn example(spi: api::BusHandle<'_>) {
+///     let reading = max31855::read(spi).unwrap();
+/// }
+/// ```
 pub fn read<'a>(bus: impl Into<BusHandle<'a>>) -> Result<Reading, Error> {
     let bus = bus.into();
     if bus.kind() != BusKind::Spi || bus.max_transfer() < 4 {
@@ -38,6 +44,10 @@ pub fn read<'a>(bus: impl Into<BusHandle<'a>>) -> Result<Reading, Error> {
 }
 
 /// Interpret a big-endian wire sample, checking reserved and fault bits.
+///
+/// ```rust
+/// assert!(max31855::decode([0; 4]).is_ok());
+/// ```
 pub fn decode(bytes: [u8; 4]) -> Result<Reading, Error> {
     let raw = u32::from_be_bytes(bytes);
     if raw & 0x0002_0008 != 0 || (raw & 0x10000 != 0) != (raw & 7 != 0) {

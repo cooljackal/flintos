@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Use [`Bme280::init`] to identify the chip and load its calibration before
+//! requesting compensated environmental readings.
+//!
 //! BME280 temperature / humidity / pressure sensor driver.
 //!
 //! Layer 3 logical driver — knows nothing about the bus or MCU register
@@ -136,16 +139,34 @@ impl<'a> Bme280<'a> {
     ///
     /// `transport` must match how this bus is actually wired (I2C or SPI) —
     /// see the module-level docs for why the driver cannot infer this itself.
+    ///
+    /// ```no_run
+    /// fn example(bus: api::BusHandle<'_>) {
+    ///     let device = bme280::Bme280::new(bus, bme280::Transport::I2c);
+    /// }
+    /// ```
     pub fn new(bus: impl Into<BusHandle<'a>>, transport: Transport) -> Self {
         Self { bus: bus.into(), transport, variant: None, calib: None }
     }
 
     /// Which part responded at [`Bme280::init`] time, if any.
+    ///
+    /// ```no_run
+    /// fn example(device: &bme280::Bme280<'_>) {
+    ///     let variant = device.variant();
+    /// }
+    /// ```
     pub fn variant(&self) -> Option<Variant> {
         self.variant
     }
 
     /// Read the chip ID to verify presence (0x60 = BME280, 0x58 = BMP280).
+    ///
+    /// ```no_run
+    /// fn example(device: &bme280::Bme280<'_>) {
+    ///     let chip_id = device.chip_id().unwrap();
+    /// }
+    /// ```
     pub fn chip_id(&self) -> BusResult<u8> {
         let mut buf = [0u8; 1];
         self.read_regs(REG_ID, &mut buf)?;
@@ -156,6 +177,12 @@ impl<'a> Bme280<'a> {
     /// values, and configure oversampling. Leaves the driver un-primed
     /// (`variant`/calibration unset) on any failure, so a partially
     /// initialised device can never be read from.
+    ///
+    /// ```no_run
+    /// fn example(device: &mut bme280::Bme280<'_>) {
+    ///     device.init().unwrap();
+    /// }
+    /// ```
     pub fn init(&mut self) -> BusResult<()> {
         let id = self.chip_id()?;
         let variant = match id {
@@ -183,6 +210,12 @@ impl<'a> Bme280<'a> {
     }
 
     /// Read temperature in degrees Celsius.
+    ///
+    /// ```no_run
+    /// fn example(device: &bme280::Bme280<'_>) {
+    ///     let celsius = device.read_temperature().unwrap();
+    /// }
+    /// ```
     pub fn read_temperature(&self) -> BusResult<f32> {
         let calib = self.calib.as_ref().ok_or(BusError::InvalidConfig)?;
         let (adc_t, _adc_p, _adc_h) = self.read_raw()?;
@@ -191,6 +224,12 @@ impl<'a> Bme280<'a> {
     }
 
     /// Read barometric pressure in hectopascals (hPa).
+    ///
+    /// ```no_run
+    /// fn example(device: &bme280::Bme280<'_>) {
+    ///     let pressure = device.read_pressure().unwrap();
+    /// }
+    /// ```
     pub fn read_pressure(&self) -> BusResult<f32> {
         let calib = self.calib.as_ref().ok_or(BusError::InvalidConfig)?;
         let (adc_t, adc_p, _adc_h) = self.read_raw()?;
@@ -205,6 +244,12 @@ impl<'a> Bme280<'a> {
     /// [`Bme280::variant`]), which has no humidity sensor — this driver
     /// will not report a fabricated humidity for hardware that cannot
     /// measure it.
+    ///
+    /// ```no_run
+    /// fn example(device: &bme280::Bme280<'_>) {
+    ///     let humidity = device.read_humidity().unwrap();
+    /// }
+    /// ```
     pub fn read_humidity(&self) -> BusResult<f32> {
         if self.variant != Some(Variant::Bme280) {
             return Err(BusError::InvalidConfig);

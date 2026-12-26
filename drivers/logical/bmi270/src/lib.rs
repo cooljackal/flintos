@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Check the sensor identity with [`Bmi270::probe`] before attempting board
+//! bring-up. A successful probe establishes communication only.
+//!
 //! Bosch BMI270 — 6-axis IMU.
 //!
 //! Layer 3: knows the part, not the chip driving it. It talks through a
@@ -89,16 +92,34 @@ impl<'a> Bmi270<'a> {
     ///
     /// Takes anything that converts into a [`BusHandle`], so a caller passes a
     /// plain `&bus`: `Bmi270::new(&bus)`.
+    ///
+    /// ```no_run
+    /// fn example(bus: api::BusHandle<'_>) {
+    ///     let device = bmi270::Bmi270::new(bus);
+    /// }
+    /// ```
     pub fn new(bus: impl Into<BusHandle<'a>>) -> Self {
         Self { bus: bus.into() }
     }
 
     /// The chip ID register.
+    ///
+    /// ```no_run
+    /// fn example(device: &bmi270::Bmi270<'_>) {
+    ///     let chip_id = device.chip_id().unwrap();
+    /// }
+    /// ```
     pub fn chip_id(&self) -> BusResult<u8> {
         self.bus.read_reg(REG_CHIP_ID)
     }
 
     /// Whether the part on the bus is a BMI270.
+    ///
+    /// ```no_run
+    /// fn example(device: &bmi270::Bmi270<'_>) {
+    ///     let is_present = device.is_present().unwrap();
+    /// }
+    /// ```
     pub fn is_present(&self) -> BusResult<bool> {
         Ok(self.chip_id()? == CHIP_ID)
     }
@@ -108,6 +129,12 @@ impl<'a> Bmi270<'a> {
     /// Reads the BMI270's ID register first, then the MPU6886's. A part that
     /// answers neither returns [`Identity::Unknown`] carrying what it did say,
     /// which is more use than a bare "not found".
+    ///
+    /// ```no_run
+    /// fn example(device: &bmi270::Bmi270<'_>) {
+    ///     let identity = device.probe().unwrap();
+    /// }
+    /// ```
     pub fn probe(&self) -> BusResult<Identity> {
         let id = self.chip_id()?;
         if id == CHIP_ID {

@@ -91,6 +91,14 @@ pub struct EapolKey<'a> {
 impl<'a> EapolKey<'a> {
     /// Parse `buf` as an EAPOL-Key frame, checking it is long enough for the
     /// fixed body and for the key data it claims. `None` if malformed.
+    ///
+    /// ```no_run
+    /// fn inspect(frame: &[u8]) {
+    ///     if let Some(key) = wpa::eapol::EapolKey::parse(frame) {
+    ///         let message = key.message();
+    ///     }
+    /// }
+    /// ```
     pub fn parse(buf: &'a [u8]) -> Option<Self> {
         if buf.len() < MIN_FRAME_LEN {
             return None;
@@ -110,36 +118,92 @@ impl<'a> EapolKey<'a> {
     }
 
     /// The raw `key_info` word.
+    ///
+    /// ```no_run
+    /// fn inspect(frame: &[u8]) {
+    ///     if let Some(key) = wpa::eapol::EapolKey::parse(frame) {
+    ///         let key_info = key.key_info();
+    ///     }
+    /// }
+    /// ```
     pub fn key_info(&self) -> u16 {
         self.be16(OFF_KEY_INFO)
     }
 
     /// The key descriptor version (1, 2 or 3) from the low three bits.
+    ///
+    /// ```no_run
+    /// fn inspect(frame: &[u8]) {
+    ///     if let Some(key) = wpa::eapol::EapolKey::parse(frame) {
+    ///         let version = key.version();
+    ///     }
+    /// }
+    /// ```
     pub fn version(&self) -> u16 {
         self.key_info() & flag::VERSION_MASK
     }
 
     /// The advertised key-data length.
+    ///
+    /// ```no_run
+    /// fn inspect(frame: &[u8]) {
+    ///     if let Some(key) = wpa::eapol::EapolKey::parse(frame) {
+    ///         let key_data_len = key.key_data_len();
+    ///     }
+    /// }
+    /// ```
     pub fn key_data_len(&self) -> usize {
         self.be16(OFF_KEY_DATA_LEN) as usize
     }
 
     /// The 8-byte replay counter, big-endian order preserved.
+    ///
+    /// ```no_run
+    /// fn inspect(frame: &[u8]) {
+    ///     if let Some(key) = wpa::eapol::EapolKey::parse(frame) {
+    ///         let replay_counter = key.replay_counter();
+    ///     }
+    /// }
+    /// ```
     pub fn replay_counter(&self) -> [u8; 8] {
         self.buf[OFF_REPLAY..OFF_REPLAY + 8].try_into().unwrap()
     }
 
     /// The key nonce — ANonce on messages 1 and 3.
+    ///
+    /// ```no_run
+    /// fn inspect(frame: &[u8]) {
+    ///     if let Some(key) = wpa::eapol::EapolKey::parse(frame) {
+    ///         let nonce = key.nonce();
+    ///     }
+    /// }
+    /// ```
     pub fn nonce(&self) -> [u8; NONCE_LEN] {
         self.buf[OFF_NONCE..OFF_NONCE + NONCE_LEN].try_into().unwrap()
     }
 
     /// The key data (IE list on message 1, encrypted GTK on message 3).
+    ///
+    /// ```no_run
+    /// fn inspect(frame: &[u8]) {
+    ///     if let Some(key) = wpa::eapol::EapolKey::parse(frame) {
+    ///         let key_data = key.key_data();
+    ///     }
+    /// }
+    /// ```
     pub fn key_data(&self) -> &[u8] {
         &self.buf[OFF_KEY_DATA..OFF_KEY_DATA + self.key_data_len()]
     }
 
     /// Which handshake message this is, from its flags.
+    ///
+    /// ```no_run
+    /// fn inspect(frame: &[u8]) {
+    ///     if let Some(key) = wpa::eapol::EapolKey::parse(frame) {
+    ///         let message = key.message();
+    ///     }
+    /// }
+    /// ```
     pub fn message(&self) -> Message {
         let ki = self.key_info();
         let pairwise = ki & flag::KEY_TYPE != 0;
@@ -168,6 +232,14 @@ impl<'a> EapolKey<'a> {
     }
 
     /// Whether the key data is AES-key-wrapped.
+    ///
+    /// ```no_run
+    /// fn inspect(frame: &[u8]) {
+    ///     if let Some(key) = wpa::eapol::EapolKey::parse(frame) {
+    ///         let key_data_encrypted = key.key_data_encrypted();
+    ///     }
+    /// }
+    /// ```
     pub fn key_data_encrypted(&self) -> bool {
         self.key_info() & flag::ENCR_KEY_DATA != 0
     }
@@ -175,6 +247,14 @@ impl<'a> EapolKey<'a> {
     /// Verify the frame's MIC against `kck`. The MIC covers the whole frame
     /// with the MIC field itself zeroed; version 2 is HMAC-SHA1 truncated to
     /// 16 bytes, version 3 is AES-CMAC. Constant-time compare.
+    ///
+    /// ```no_run
+    /// fn inspect(frame: &[u8], kck: &[u8]) {
+    ///     if let Some(key) = wpa::eapol::EapolKey::parse(frame) {
+    ///         let authenticated = key.verify_mic(kck);
+    ///     }
+    /// }
+    /// ```
     pub fn verify_mic(&self, kck: &[u8]) -> bool {
         let mut theirs = [0u8; MIC_LEN];
         theirs.copy_from_slice(&self.buf[OFF_MIC..OFF_MIC + MIC_LEN]);
@@ -195,6 +275,12 @@ impl<'a> EapolKey<'a> {
 /// The MIC field in the frame is treated as zero for the computation, whatever
 /// it currently holds — so this works both to verify a received frame (its MIC
 /// is present) and to fill in an outgoing one (its MIC is still zero).
+///
+/// ```no_run
+/// fn example(kck: &[u8], frame: &[u8]) {
+///     let mic = wpa::eapol::compute_mic(2, kck, frame);
+/// }
+/// ```
 pub fn compute_mic(version: u16, kck: &[u8], frame: &[u8]) -> Option<[u8; MIC_LEN]> {
     if frame.len() < MIN_FRAME_LEN {
         return None;
@@ -232,6 +318,14 @@ pub fn compute_mic(version: u16, kck: &[u8], frame: &[u8]) -> Option<[u8; MIC_LE
 /// the message. `nonce` is the SNonce for message 2, ignored (send zeros) for
 /// message 4. `key_data` is the station's RSN IE for message 2, empty for
 /// message 4. The MIC is computed last, over the finished frame.
+///
+/// ```no_run
+/// fn example(kck: &[u8], counter: &[u8; 8], snonce: &[u8; 32], rsn: &[u8]) {
+///     use wpa::eapol::*;
+///     let mut reply = [0; 256];
+///     let len = build_reply(2, kck, reply_info_msg2(2), counter, snonce, rsn, &mut reply);
+/// }
+/// ```
 #[allow(clippy::too_many_arguments)]
 pub fn build_reply(
     version: u16,
@@ -275,6 +369,12 @@ pub fn build_reply(
 
 /// Descriptor version 2 — HMAC-SHA1 MIC, AES-key-wrapped key data. The version
 /// WPA2-CCMP uses, and the only one the handshake here handles.
+///
+/// ```rust
+/// use wpa::eapol::*;
+/// let version = flag_version_sha1();
+/// assert_eq!(version, 2);
+/// ```
 pub fn flag_version_sha1() -> u16 {
     flag::VERSION_SHA1
 }
@@ -284,12 +384,22 @@ pub(crate) fn group_reply_info() -> u16 {
 }
 
 /// The `key_info` for message 2: version, pairwise, MIC.
+///
+/// ```rust
+/// use wpa::eapol::*;
+/// let flags = reply_info_msg2(flag_version_sha1());
+/// ```
 pub fn reply_info_msg2(version: u16) -> u16 {
     version | flag::KEY_TYPE | flag::MIC
 }
 
 /// The `key_info` for message 4: version, pairwise, MIC, and SECURE carried
 /// over from message 3.
+///
+/// ```rust
+/// use wpa::eapol::*;
+/// let flags = reply_info_msg4(2, true);
+/// ```
 pub fn reply_info_msg4(version: u16, msg3_secure: bool) -> u16 {
     let mut ki = version | flag::KEY_TYPE | flag::MIC;
     if msg3_secure {
@@ -299,6 +409,11 @@ pub fn reply_info_msg4(version: u16, msg3_secure: bool) -> u16 {
 }
 
 /// Whether a frame's `key_info` has the SECURE bit — carried into message 4.
+///
+/// ```rust
+/// use wpa::eapol::*;
+/// assert!(info_is_secure(reply_info_msg4(2, true)));
+/// ```
 pub fn info_is_secure(key_info: u16) -> bool {
     key_info & flag::SECURE != 0
 }

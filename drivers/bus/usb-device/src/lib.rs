@@ -36,8 +36,23 @@ pub struct Status {
 
 /// Board-facing service; applications need not name a physical controller.
 pub trait Serial: ByteStream {
+    /// ```no_run
+    /// fn poll_usb(port: &impl usb_device::Serial) {
+    ///     port.service().unwrap();
+    /// }
+    /// ```
     fn service(&self) -> Result<(), Error>;
+    /// ```no_run
+    /// fn poll_usb(port: &impl usb_device::Serial) {
+    ///     let state = port.status();
+    /// }
+    /// ```
     fn status(&self) -> Status;
+    /// ```no_run
+    /// fn poll_usb(port: &impl usb_device::Serial) {
+    ///     let requested_boot_mode = port.take_reset();
+    /// }
+    /// ```
     fn take_reset(&self) -> Option<ResetTarget>;
 }
 
@@ -45,6 +60,11 @@ pub struct UsbSerial<C: DeviceController> {
     inner: CsCell<Device<C>>,
 }
 impl<C: DeviceController> UsbSerial<C> {
+    /// ```no_run
+    /// fn example(controller: impl api::usb::DeviceController, id: usb_device::Identity) {
+    ///     let port = usb_device::UsbSerial::new(controller, id);
+    /// }
+    /// ```
     pub fn new(controller: C, identity: Identity) -> Self {
         Self {
             inner: CsCell::new(Device::new(controller, identity)),
@@ -52,13 +72,30 @@ impl<C: DeviceController> UsbSerial<C> {
     }
     /// At most 16 events and one outgoing data packet per call; no waiting for
     /// a host, an endpoint, or a task. This keeps the kernel critical section short.
+    ///
+    /// ```no_run
+    /// fn poll_usb(port: &usb_device::UsbSerial<impl api::usb::DeviceController>) {
+    ///     port.service().unwrap();
+    /// }
+    /// ```
     pub fn service(&self) -> Result<(), Error> {
         self.inner.with(Device::service)
     }
+    /// ```no_run
+    /// fn poll_usb(port: &usb_device::UsbSerial<impl api::usb::DeviceController>) {
+    ///     let state = port.status();
+    /// }
+    /// ```
     pub fn status(&self) -> Status {
         self.inner.with(|d| d.status())
     }
     /// Reset is published only after the control status packet was acknowledged.
+    ///
+    /// ```no_run
+    /// fn poll_usb(port: &usb_device::UsbSerial<impl api::usb::DeviceController>) {
+    ///     let requested_boot_mode = port.take_reset();
+    /// }
+    /// ```
     pub fn take_reset(&self) -> Option<ResetTarget> {
         self.inner.with(|d| d.reset.take())
     }

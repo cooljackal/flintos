@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Implement the services shared by boards built on one chip. CPU register
+//! frames and interrupt handling live in [`crate::arch`].
+//!
 //! System-on-chip services used by portable kernel code.
 
 use crate::dma::DmaReach;
@@ -44,14 +47,34 @@ pub trait SystemOnChip {
     ///
     /// # Safety
     /// Called once during single-core boot, before clock consumers start.
+    ///
+    /// ```no_run
+    /// use hal::soc::*;
+    /// unsafe fn example<T: SystemOnChip>() {
+    ///     unsafe { T::configure_cpu_clock() };
+    /// }
+    /// ```
     unsafe fn configure_cpu_clock();
 
     /// Read the reset cause retained by the chip.
     ///
     /// # Safety
     /// May read memory-mapped reset-state registers.
+    ///
+    /// ```no_run
+    /// use hal::soc::*;
+    /// unsafe fn example<T: SystemOnChip>() {
+    ///     let reset_cause = unsafe { T::reset_cause() };
+    /// }
+    /// ```
     unsafe fn reset_cause() -> u32;
 
+    /// ```no_run
+    /// use hal::soc::*;
+    /// fn example<T: SystemOnChip>(cause: u32) {
+    ///     let reason = T::reset_cause_name(cause);
+    /// }
+    /// ```
     fn reset_cause_name(cause: u32) -> &'static str;
 
     /// Measure the CPU clock against a chip-owned reference clock.
@@ -59,5 +82,12 @@ pub trait SystemOnChip {
     /// `None` means unmeasured (unsupported, busy, failed, or implausible),
     /// never a configured frequency disguised as a measurement. A backend
     /// with its own frequency counter need not call `cycle_count`.
+    ///
+    /// ```no_run
+    /// use hal::soc::*;
+    /// fn example<T: SystemOnChip>(cycles: fn() -> Option<u32>) {
+    ///     let frequency = T::measure_cpu_hz(cycles);
+    /// }
+    /// ```
     fn measure_cpu_hz(cycle_count: fn() -> Option<u32>) -> Option<u32>;
 }

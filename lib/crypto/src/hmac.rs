@@ -28,10 +28,37 @@ pub trait Hash: Clone {
     const OUTPUT: usize;
 
     /// A fresh hasher.
+    ///
+    /// ```rust
+    /// use crypto::{Sha256, hmac::Hash};
+    /// let mut hash = <Sha256 as Hash>::new();
+    /// Hash::update(&mut hash, b"header");
+    /// let mut digest = [0; 32];
+    /// hash.finish_into(&mut digest);
+    /// assert_eq!(digest, Sha256::digest(b"header"));
+    /// ```
     fn new() -> Self;
     /// Absorb data.
+    ///
+    /// ```rust
+    /// use crypto::{Sha256, hmac::Hash};
+    /// let mut hash = <Sha256 as Hash>::new();
+    /// Hash::update(&mut hash, b"header");
+    /// let mut digest = [0; 32];
+    /// hash.finish_into(&mut digest);
+    /// assert_eq!(digest, Sha256::digest(b"header"));
+    /// ```
     fn update(&mut self, data: &[u8]);
     /// Finish into `out`, which must be [`OUTPUT`](Hash::OUTPUT) long.
+    ///
+    /// ```rust
+    /// use crypto::{Sha256, hmac::Hash};
+    /// let mut hash = <Sha256 as Hash>::new();
+    /// Hash::update(&mut hash, b"header");
+    /// let mut digest = [0; 32];
+    /// hash.finish_into(&mut digest);
+    /// assert_eq!(digest, Sha256::digest(b"header"));
+    /// ```
     fn finish_into(self, out: &mut [u8]);
 }
 
@@ -45,6 +72,12 @@ const MAX_OUTPUT: usize = 32;
 /// `out` is filled to `H::OUTPUT` bytes; a shorter `out` takes a truncated
 /// tag, which is what CMAC and some KDF steps want and is done by the caller
 /// slicing, not here.
+///
+/// ```rust
+/// let mut tag = [0; 32];
+/// crypto::hmac::hmac::<crypto::Sha256>(b"test key", b"packet", &mut tag);
+/// assert_eq!(tag, crypto::hmac_sha256(b"test key", b"packet"));
+/// ```
 pub fn hmac<H: Hash>(key: &[u8], data: &[u8], out: &mut [u8]) {
     assert!(H::BLOCK <= MAX_BLOCK);
     assert!(H::OUTPUT <= MAX_OUTPUT);
@@ -111,6 +144,10 @@ impl Hash for crate::Sha256 {
 }
 
 /// HMAC-SHA1 of `data` under `key`. Twenty-byte tag.
+///
+/// ```rust
+/// let tag = crypto::hmac_sha1(b"test key", b"legacy frame");
+/// ```
 pub fn hmac_sha1(key: &[u8], data: &[u8]) -> [u8; 20] {
     let mut out = [0u8; 20];
     hmac::<crate::Sha1>(key, data, &mut out);
@@ -118,6 +155,10 @@ pub fn hmac_sha1(key: &[u8], data: &[u8]) -> [u8; 20] {
 }
 
 /// HMAC-SHA256 of `data` under `key`. Thirty-two-byte tag.
+///
+/// ```rust
+/// let tag = crypto::hmac_sha256(b"test key", b"packet");
+/// ```
 pub fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
     let mut out = [0u8; 32];
     hmac::<crate::Sha256>(key, data, &mut out);

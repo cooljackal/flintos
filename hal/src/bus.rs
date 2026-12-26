@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Use [`BusHandle`] for register reads and writes in a logical device driver.
+//! It borrows a [`Bus`] such as an addressed I²C device. The bus driver groups
+//! operations into transactions over [`PhysicalTransfer`]. A board initializes
+//! the underlying peripheral through [`PhysicalBus`]. See the
+//! [I²C controller](https://flintos.dev/api/i2c-bus/) for a concrete example.
+//!
 //! Bus abstraction traits and types.
 //!
 //! Three-layer bus model:
@@ -49,6 +55,11 @@ impl fmt::Display for BusError {
 /// delay means *something* today; a faithful microsecond needs the portable
 /// cycle counter (`doc/plan-arm32.md`, Phase 2.4). Conservative by design — at
 /// a lower clock it over-waits rather than under-waits.
+///
+/// ```no_run
+/// use hal::bus::*;
+/// spin_rough_us(5); // Allow the chip select line to settle.
+/// ```
 pub fn spin_rough_us(us: u32) {
     // A floor near 240 MHz at a few cycles per iteration; slower clocks simply
     // wait longer, which is the safe direction for a settling delay.
@@ -78,6 +89,11 @@ pub enum BusSpeed {
 
 impl BusSpeed {
     /// Return the speed in Hertz.
+    ///
+    /// ```rust
+    /// use hal::bus::*;
+    /// assert_eq!(BusSpeed::Fast400k.hz(), 400_000);
+    /// ```
     pub fn hz(&self) -> u32 {
         match self {
             BusSpeed::KHz(v) => v * 1000,
@@ -111,16 +127,31 @@ pub enum BusConfig {
 
 impl BusConfig {
     /// A mode-0 SPI bus (clock idle low, sample on the rising edge).
+    ///
+    /// ```rust
+    /// use hal::bus::*;
+    /// let pins = BusConfig::spi_mode0(23, 19, 18, BusSpeed::MHz(8));
+    /// ```
     pub const fn spi_mode0(mosi: u8, miso: u8, sck: u8, max_speed: BusSpeed) -> Self {
         BusConfig::Spi(SpiConfig { mosi, miso, sck, max_speed, mode: SpiMode::Mode0 })
     }
 
     /// An I2C bus at `speed`.
+    ///
+    /// ```rust
+    /// use hal::bus::*;
+    /// let pins = BusConfig::i2c(21, 22, BusSpeed::Fast400k);
+    /// ```
     pub const fn i2c(sda: u8, scl: u8, speed: BusSpeed) -> Self {
         BusConfig::I2c(I2cConfig { sda, scl, speed })
     }
 
     /// A UART framed 8 data bits, no parity, 1 stop bit — the console default.
+    ///
+    /// ```rust
+    /// use hal::bus::*;
+    /// let pins = BusConfig::uart_8n1(17, 16, 115_200);
+    /// ```
     pub const fn uart_8n1(tx: u8, rx: u8, baud: u32) -> Self {
         BusConfig::Uart(UartConfig {
             tx,
@@ -269,33 +300,65 @@ pub struct Op<'a> {
 
 impl<'a> Op<'a> {
     /// A write of `tx`.
+    ///
+    /// ```rust
+    /// use hal::bus::*;
+    /// let op = Op::write(&[0x20, 1]);
+    /// ```
     pub fn write(tx: &'a [u8]) -> Self {
         Self { tx: Some(tx), rx: None, word_bits: 8, cs: CsHold::Release, delay_us: 0 }
     }
 
     /// A read into `rx`.
+    ///
+    /// ```rust
+    /// use hal::bus::*;
+    /// let mut reply = [0; 2];
+    /// let op = Op::read(&mut reply);
+    /// ```
     pub fn read(rx: &'a mut [u8]) -> Self {
         Self { tx: None, rx: Some(rx), word_bits: 8, cs: CsHold::Release, delay_us: 0 }
     }
 
     /// A simultaneous full-duplex exchange: send `tx` while receiving `rx`.
+    ///
+    /// ```rust
+    /// use hal::bus::*;
+    /// let mut reply = [0; 2];
+    /// let op = Op::exchange(&[0x80, 0], &mut reply);
+    /// ```
     pub fn exchange(tx: &'a [u8], rx: &'a mut [u8]) -> Self {
         Self { tx: Some(tx), rx: Some(rx), word_bits: 8, cs: CsHold::Release, delay_us: 0 }
     }
 
     /// Set the word width, in bits.
+    ///
+    /// ```rust
+    /// use hal::bus::*;
+    /// let op = Op::write(&[0x12, 0x34]).with_word_bits(16);
+    /// ```
     pub fn with_word_bits(mut self, bits: u8) -> Self {
         self.word_bits = bits;
         self
     }
 
     /// Keep chip-select asserted after this op (part of a larger transaction).
+    ///
+    /// ```rust
+    /// use hal::bus::*;
+    /// let op = Op::write(&[0x9f]).keep_cs();
+    /// ```
     pub fn keep_cs(mut self) -> Self {
         self.cs = CsHold::Keep;
         self
     }
 
     /// Idle `us` microseconds after this op.
+    ///
+    /// ```rust
+    /// use hal::bus::*;
+    /// let op = Op::write(&[0x01]).then_delay_us(10);
+    /// ```
     pub fn then_delay_us(mut self, us: u32) -> Self {
         self.delay_us = us;
         self
@@ -325,20 +388,48 @@ pub trait Bus: Send + Sync {
     /// refused with an error — it is never silently cut short (#98). A bus
     /// that splits an op may release chip-select between the pieces, so a
     /// device that needs one framed transaction must fit in `max_transfer`.
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: &impl Bus) {
+    ///     bus.transfer(&mut [Op::write(&[0x75]), Op::read(&mut [0])]).unwrap();
+    /// }
+    /// ```
     fn transfer(&self, ops: &mut [Op]) -> BusResult<()>;
 
     /// Largest single-op payload, in bytes, this bus moves in one go — the
     /// controller FIFO depth. The bound a device-framed transaction (one
     /// chip-select assertion) has to fit in.
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: &impl Bus) {
+    ///     let chunk_size = bus.max_transfer();
+    /// }
+    /// ```
     fn max_transfer(&self) -> usize;
 
     /// Which wire protocol this bus speaks. [`BusHandle`] dispatches on it:
     /// a register read is one full-duplex exchange on SPI but a write then a
     /// repeated-start read on I2C, and only the handle can tell which it
     /// needs (#97). No default, so a mock cannot quietly claim the wrong one.
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: &impl Bus) {
+    ///     let transport = bus.kind();
+    /// }
+    /// ```
     fn kind(&self) -> BusKind;
 
     /// Set the bus clock / data rate. Default: not dynamically reclockable.
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: &impl Bus) {
+    ///     bus.set_speed(BusSpeed::Fast400k).unwrap();
+    /// }
+    /// ```
     fn set_speed(&self, _speed: BusSpeed) -> BusResult<()> {
         Err(BusError::InvalidConfig)
     }
@@ -376,10 +467,24 @@ pub trait PhysicalTransfer: Send + Sync {
     ///
     /// SPI and UART ignore the addressing rule: `tx` is data, `rx` is the
     /// buffer, and the two are clocked together.
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: &impl PhysicalTransfer) {
+    ///     bus.exchange(&[0x80, 0], &mut [0; 2]).unwrap();
+    /// }
+    /// ```
     fn exchange(&self, tx: &[u8], rx: &mut [u8]) -> BusResult<()>;
 
     /// Re-program the bus clock / data rate on a live peripheral, without a
     /// full re-init. Default: unsupported. SPI overrides it.
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: &impl PhysicalTransfer) {
+    ///     bus.set_speed(BusSpeed::Fast400k).unwrap();
+    /// }
+    /// ```
     fn set_speed(&self, _speed: BusSpeed) -> BusResult<()> {
         Err(BusError::InvalidConfig)
     }
@@ -404,6 +509,14 @@ impl<T: PhysicalTransfer + ?Sized> PhysicalTransfer for &T {
 /// [`PhysicalTransfer`]; once `init` has run, callers need only the supertrait.
 pub trait PhysicalBus: PhysicalTransfer {
     /// Initialise the hardware peripheral with the given configuration.
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: &mut impl PhysicalBus) {
+    ///     let cfg = BusConfig::i2c(21, 22, BusSpeed::Fast400k);
+    ///     bus.init(&cfg).unwrap();
+    /// }
+    /// ```
     fn init(&mut self, config: &BusConfig) -> BusResult<()>;
 }
 
@@ -444,6 +557,13 @@ pub const REG_BURST_MAX: usize = 64;
 
 impl<'a> BusHandle<'a> {
     /// Wrap a bus reference into a handle.
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(device: &dyn Bus) {
+    ///     let handle = BusHandle::new(device);
+    /// }
+    /// ```
     pub fn new(bus: &'a dyn Bus) -> Self {
         Self { inner: bus }
     }
@@ -455,11 +575,25 @@ impl<'a> BusHandle<'a> {
     /// bytes move: `transfer(&[reg], &mut six_bytes)` reads one byte, not six.
     /// A register read that has to work on either bus is
     /// [`BusHandle::read_regs`].
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: BusHandle<'_>) {
+    ///     bus.transfer(&[0x80, 0], &mut [0; 2]).unwrap();
+    /// }
+    /// ```
     pub fn transfer(&self, tx: &[u8], rx: &mut [u8]) -> BusResult<()> {
         self.inner.transfer(&mut [Op::exchange(tx, rx)])
     }
 
     /// Which wire protocol the bus underneath speaks. See [`Bus::kind`].
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: BusHandle<'_>) {
+    ///     let transport = bus.kind();
+    /// }
+    /// ```
     pub fn kind(&self) -> BusKind {
         self.inner.kind()
     }
@@ -470,6 +604,13 @@ impl<'a> BusHandle<'a> {
     /// The address goes out as given. A device that marks a write with a bit
     /// in the address (Bosch parts clear bit 7 over SPI) has the driver apply
     /// it; the handle knows the bus, not the part.
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: BusHandle<'_>) {
+    ///     bus.write_reg(0x6b, 0x01).unwrap();
+    /// }
+    /// ```
     pub fn write_reg(&self, reg: u8, val: u8) -> BusResult<()> {
         self.inner.transfer(&mut [Op::write(&[reg, val])])
     }
@@ -491,6 +632,14 @@ impl<'a> BusHandle<'a> {
     ///
     /// The address goes out as given; a read-marker bit (bit 7 on Bosch and
     /// InvenSense parts over SPI) is the driver's to set.
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: BusHandle<'_>) {
+    ///     let mut axes = [0; 6];
+    ///     bus.read_regs(0x3b, &mut axes).unwrap();
+    /// }
+    /// ```
     pub fn read_regs(&self, reg: u8, buf: &mut [u8]) -> BusResult<()> {
         match self.inner.kind() {
             BusKind::I2c => self.inner.transfer(&mut [Op::exchange(&[reg], buf)]),
@@ -513,21 +662,51 @@ impl<'a> BusHandle<'a> {
 
     /// Write `tx`, then read `rx` — two ops with chip-select held across them,
     /// for a device that answers a command on a later clock (typical SPI).
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: BusHandle<'_>) {
+    ///     let mut id = [0];
+    ///     bus.write_read(&[0x75], &mut id).unwrap();
+    /// }
+    /// ```
     pub fn write_read(&self, tx: &[u8], rx: &mut [u8]) -> BusResult<()> {
         self.inner.transfer(&mut [Op::write(tx).keep_cs(), Op::read(rx)])
     }
 
     /// Write-only.
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: BusHandle<'_>) {
+    ///     bus.write(&[0x6b, 1]).unwrap();
+    /// }
+    /// ```
     pub fn write(&self, data: &[u8]) -> BusResult<()> {
         self.inner.transfer(&mut [Op::write(data)])
     }
 
     /// Read-only.
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: BusHandle<'_>) {
+    ///     let mut sample = [0; 2];
+    ///     bus.read(&mut sample).unwrap();
+    /// }
+    /// ```
     pub fn read(&self, buf: &mut [u8]) -> BusResult<()> {
         self.inner.transfer(&mut [Op::read(buf)])
     }
 
     /// Read one register. [`BusHandle::read_regs`] for one byte.
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: BusHandle<'_>) {
+    ///     let id = bus.read_reg(0x75).unwrap();
+    /// }
+    /// ```
     pub fn read_reg(&self, reg: u8) -> BusResult<u8> {
         let mut buf = [0u8; 1];
         self.read_regs(reg, &mut buf)?;
@@ -535,12 +714,26 @@ impl<'a> BusHandle<'a> {
     }
 
     /// Set bus speed.
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: BusHandle<'_>) {
+    ///     bus.set_speed(BusSpeed::Fast400k).unwrap();
+    /// }
+    /// ```
     pub fn set_speed(&self, speed: BusSpeed) -> BusResult<()> {
         self.inner.set_speed(speed)
     }
 
     /// Largest single-op payload this bus moves in one go. See
     /// [`Bus::max_transfer`].
+    ///
+    /// ```no_run
+    /// use hal::bus::*;
+    /// fn example(bus: BusHandle<'_>) {
+    ///     let chunk_size = bus.max_transfer();
+    /// }
+    /// ```
     pub fn max_transfer(&self) -> usize {
         self.inner.max_transfer()
     }

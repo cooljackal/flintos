@@ -69,7 +69,7 @@ jobs:
           RUSTFLAGS: -D warnings
         run: make lint
 
-      - name: Run host unit tests
+      - name: Run host unit tests and Rust documentation examples
         env:
           RUSTFLAGS: -D warnings
         run: make test-host

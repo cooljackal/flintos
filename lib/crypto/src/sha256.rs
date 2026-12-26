@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Hash one buffer with [`Sha256::digest`] or feed fragments to [`Sha256::update`].
+//! To authenticate a message with a key, see [`crate::hmac`].
+//!
 //! SHA-256, from FIPS 180-4.
 //!
 //! The workhorse of WPA2/WPA3: the PRF that derives the pairwise key, the
@@ -65,6 +68,14 @@ impl Default for Sha256 {
 
 impl Sha256 {
     /// A fresh hasher, primed with the standard initial state.
+    ///
+    /// ```rust
+    /// use crypto::Sha256;
+    /// let mut h = Sha256::new();
+    /// h.update(b"pack");
+    /// h.update(b"et");
+    /// assert_eq!(h.finish(), Sha256::digest(b"packet"));
+    /// ```
     pub const fn new() -> Self {
         Self {
             state: H0,
@@ -74,7 +85,15 @@ impl Sha256 {
 
     /// Absorb `data`. May be called any number of times; the result is as if
     /// every `data` had been concatenated. Buffering and padding are shared
-    /// with SHA-1 in [`super::block`]; only [`compress`] differs.
+    /// with SHA-1 in `super::block`; only `compress` differs.
+    ///
+    /// ```rust
+    /// use crypto::Sha256;
+    /// let mut h = Sha256::new();
+    /// h.update(b"pack");
+    /// h.update(b"et");
+    /// assert_eq!(h.finish(), Sha256::digest(b"packet"));
+    /// ```
     pub fn update(&mut self, data: &[u8]) {
         let state = &mut self.state;
         self.block.absorb(data, |block| compress(state, block));
@@ -85,6 +104,14 @@ impl Sha256 {
     /// Appends the padding the standard requires: a single `0x80` byte, then
     /// zeros, then the 64-bit big-endian bit length, arranged so the whole
     /// message is a multiple of 64 bytes.
+    ///
+    /// ```rust
+    /// use crypto::Sha256;
+    /// let mut h = Sha256::new();
+    /// h.update(b"pack");
+    /// h.update(b"et");
+    /// assert_eq!(h.finish(), Sha256::digest(b"packet"));
+    /// ```
     pub fn finish(mut self) -> [u8; DIGEST_LEN] {
         let state = &mut self.state;
         self.block.finalize(|block| compress(state, block));
@@ -97,6 +124,12 @@ impl Sha256 {
     }
 
     /// One-shot convenience: hash `data` and return the digest.
+    ///
+    /// ```rust
+    /// use crypto::Sha256;
+    /// let digest = Sha256::digest(b"packet");
+    /// assert_eq!(digest.len(), 32);
+    /// ```
     pub fn digest(data: &[u8]) -> [u8; DIGEST_LEN] {
         let mut h = Self::new();
         h.update(data);

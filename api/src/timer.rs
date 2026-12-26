@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Schedule callbacks when a task should remain free to do other work. To pause
+//! only the current task, use [`crate::task::sleep_ms`].
+//!
 //! Timer services.
 //!
 //! Provides `now_ms()` for wall-clock time, `once_ms()` for one-shot
@@ -18,6 +21,10 @@
 //! ```
 
 /// Return the current tick count (milliseconds since boot).
+///
+/// ```no_run
+/// let deadline = api::timer::now_ms() + 100;
+/// ```
 pub fn now_ms() -> u64 {
     extern "Rust" {
         fn _flint_sys_timer_now_ms() -> u64;
@@ -26,6 +33,12 @@ pub fn now_ms() -> u64 {
 }
 
 /// Schedule a one-shot callback after `ms` milliseconds.
+///
+/// ```no_run
+/// use api::timer;
+/// fn heartbeat() { api::log_info!("alive"); }
+/// let handle = timer::once_ms(1_000, heartbeat);
+/// ```
 pub fn once_ms(ms: u32, callback: fn()) -> TimerHandle {
     extern "Rust" {
         fn _flint_sys_timer_once(ms: u32, cb: fn()) -> u32;
@@ -35,6 +48,12 @@ pub fn once_ms(ms: u32, callback: fn()) -> TimerHandle {
 }
 
 /// Schedule a repeating callback every `ms` milliseconds.
+///
+/// ```no_run
+/// use api::timer;
+/// fn heartbeat() { api::log_info!("alive"); }
+/// let handle = timer::every_ms(1_000, heartbeat);
+/// ```
 pub fn every_ms(ms: u32, callback: fn()) -> TimerHandle {
     extern "Rust" {
         fn _flint_sys_timer_every(ms: u32, cb: fn()) -> u32;
@@ -44,6 +63,14 @@ pub fn every_ms(ms: u32, callback: fn()) -> TimerHandle {
 }
 
 /// Cancel a timer.
+///
+/// ```no_run
+/// use api::timer;
+/// fn heartbeat() { api::log_info!("alive"); }
+/// let handle = timer::every_ms(1_000, heartbeat);
+/// api::task::sleep_ms(2_500);
+/// timer::cancel(handle);
+/// ```
 pub fn cancel(handle: TimerHandle) {
     extern "Rust" {
         fn _flint_sys_timer_cancel(id: u32);

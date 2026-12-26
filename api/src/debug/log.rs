@@ -82,6 +82,10 @@ pub enum Level {
 }
 
 /// The kernel-provided log write function.
+///
+/// ```no_run
+/// api::log_info!("ready");
+/// ```
 pub fn __flint_log(_level: Level, _args: core::fmt::Arguments<'_>) {
     extern "Rust" {
         fn _flint_sys_log_write(level: Level, args: &core::fmt::Arguments<'_>);

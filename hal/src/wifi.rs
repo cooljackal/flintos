@@ -49,6 +49,12 @@ pub struct Ssid {
 
 impl Ssid {
     /// Build an SSID from bytes. `None` if longer than [`SSID_MAX`].
+    ///
+    /// ```rust
+    /// use hal::wifi::*;
+    /// let ssid = Ssid::new(b"lab").unwrap();
+    /// assert_eq!(ssid.as_bytes(), b"lab");
+    /// ```
     pub fn new(name: &[u8]) -> Option<Self> {
         if name.len() > SSID_MAX {
             return None;
@@ -62,11 +68,23 @@ impl Ssid {
     }
 
     /// The SSID's octets, without the trailing padding.
+    ///
+    /// ```rust
+    /// use hal::wifi::*;
+    /// let ssid = Ssid::new(b"lab").unwrap();
+    /// assert_eq!(ssid.as_bytes(), b"lab");
+    /// ```
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes[..self.len as usize]
     }
 
     /// As a string, if it happens to be valid UTF-8.
+    ///
+    /// ```rust
+    /// use hal::wifi::*;
+    /// let ssid = Ssid::new(b"lab").unwrap();
+    /// assert_eq!(ssid.as_str(), Some("lab"));
+    /// ```
     pub fn as_str(&self) -> Option<&str> {
         core::str::from_utf8(self.as_bytes()).ok()
     }
@@ -126,6 +144,11 @@ impl Credentials<'_> {
     /// Whether these credentials are well-formed for `security`. Checked here
     /// so both backends reject the same inputs the same way, before the radio
     /// is ever touched.
+    ///
+    /// ```rust
+    /// use hal::wifi::*;
+    /// assert!(!Credentials::None.valid_for(Security::Wpa2Psk));
+    /// ```
     pub fn valid_for(&self, security: Security) -> bool {
         match (self, security) {
             (Credentials::None, Security::Open) => true,
@@ -328,27 +351,69 @@ pub type WifiResult<T> = Result<T, WifiError>;
 pub trait Station {
     /// Begin a scan. Results arrive as [`StationEvent::ScanDone`], after which
     /// [`scan_results`](Station::scan_results) reads them.
+    ///
+    /// ```no_run
+    /// use hal::wifi::*;
+    /// fn example(radio: &mut impl Station, request: &ScanRequest) {
+    ///     radio.scan(request).unwrap();
+    /// }
+    /// ```
     fn scan(&mut self, request: &ScanRequest) -> WifiResult<()>;
 
     /// Copy up to `out.len()` scan results into `out`, returning how many were
     /// written. Call after a [`ScanDone`](StationEvent::ScanDone); the backend
     /// may release its own copy once read.
+    ///
+    /// ```no_run
+    /// use hal::wifi::*;
+    /// fn example(radio: &mut impl Station, out: &mut [ApInfo]) {
+    ///     let count = radio.scan_results(out).unwrap();
+    /// }
+    /// ```
     fn scan_results(&mut self, out: &mut [ApInfo]) -> WifiResult<usize>;
 
     /// Begin connecting. Returns once the attempt is accepted; the outcome
     /// comes as [`Connected`](StationEvent::Connected) or
     /// [`Disconnected`](StationEvent::Disconnected). The request is validated
     /// (credentials against security) before the radio is touched.
+    ///
+    /// ```no_run
+    /// use hal::wifi::*;
+    /// fn example(radio: &mut impl Station, request: &ConnectRequest) {
+    ///     radio.connect(request).unwrap();
+    /// }
+    /// ```
     fn connect(&mut self, request: &ConnectRequest) -> WifiResult<()>;
 
     /// Disconnect from the current network, or cancel a connect in flight.
+    ///
+    /// ```no_run
+    /// use hal::wifi::*;
+    /// fn example(radio: &mut impl Station) {
+    ///     radio.disconnect().unwrap();
+    /// }
+    /// ```
     fn disconnect(&mut self) -> WifiResult<()>;
 
     /// The current state and link details, read without blocking.
+    ///
+    /// ```no_run
+    /// use hal::wifi::*;
+    /// fn example(radio: &mut impl Station) {
+    ///     let link = radio.status();
+    /// }
+    /// ```
     fn status(&self) -> StationStatus;
 
     /// Register the handler for [`StationEvent`]s, returning the previous one.
     /// A `None` handler stops delivery.
+    ///
+    /// ```no_run
+    /// use hal::wifi::*;
+    /// fn example(radio: &mut impl Station) {
+    ///     let previous = radio.set_event_handler(None);
+    /// }
+    /// ```
     fn set_event_handler(&mut self, handler: Option<EventHandler>) -> Option<EventHandler>;
 }
 

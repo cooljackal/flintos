@@ -105,6 +105,11 @@ pub struct Layout {
 }
 
 impl Layout {
+    /// ```rust
+    /// use led_matrix::*;
+    /// let panel = Layout::new(8, 4, Origin::TopLeft, Axis::Rows, Order::Zigzag);
+    /// assert_eq!(panel.index(0, 0), Some(0));
+    /// ```
     pub const fn new(
         width: usize,
         height: usize,
@@ -116,11 +121,23 @@ impl Layout {
     }
 
     /// How many LEDs the panel has.
+    ///
+    /// ```rust
+    /// use led_matrix::*;
+    /// let panel = Layout::new(8, 4, Origin::TopLeft, Axis::Rows, Order::Zigzag);
+    /// assert_eq!(panel.len(), 32);
+    /// ```
     pub const fn len(&self) -> usize {
         self.width * self.height
     }
 
     /// Whether the panel has no LEDs at all.
+    ///
+    /// ```rust
+    /// use led_matrix::*;
+    /// let panel = Layout::new(8, 4, Origin::TopLeft, Axis::Rows, Order::Zigzag);
+    /// assert!(!panel.is_empty());
+    /// ```
     pub const fn is_empty(&self) -> bool {
         self.len() == 0
     }
@@ -131,6 +148,12 @@ impl Layout {
     /// Rejecting out-of-range rather than wrapping is deliberate: a wrapped
     /// coordinate lights a real LED somewhere else on the panel, which looks
     /// like a layout bug and hides the actual off-by-one in the caller.
+    ///
+    /// ```rust
+    /// use led_matrix::*;
+    /// let panel = Layout::new(8, 4, Origin::TopLeft, Axis::Rows, Order::Zigzag);
+    /// assert_eq!(panel.index(0, 1), Some(15));
+    /// ```
     pub const fn index(&self, x: usize, y: usize) -> Option<usize> {
         if x >= self.width || y >= self.height {
             return None;

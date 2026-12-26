@@ -35,6 +35,13 @@ pub trait LowPower {
     /// # Safety
     /// Pauses the CPU. Call only where that is safe — the idle task or a task
     /// that means to block — never from an interrupt.
+    ///
+    /// ```no_run
+    /// use hal::power::*;
+    /// unsafe fn example<T: LowPower>() {
+    ///     let elapsed = unsafe { T::light_sleep(10_000) };
+    /// }
+    /// ```
     unsafe fn light_sleep(_us: u64) -> Result<u64, SleepError> {
         Err(SleepError::Unsupported)
     }
@@ -44,6 +51,13 @@ pub trait LowPower {
     ///
     /// # Safety
     /// As [`light_sleep`](LowPower::light_sleep).
+    ///
+    /// ```no_run
+    /// use hal::power::*;
+    /// unsafe fn example<T: LowPower>() {
+    ///     let result = unsafe { T::deep_sleep(1_000_000) };
+    /// }
+    /// ```
     unsafe fn deep_sleep(_us: u64) -> Result<(), SleepError> {
         Err(SleepError::Unsupported)
     }

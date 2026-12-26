@@ -686,8 +686,13 @@ device-matrix: ## Which drivers keep which device-class promises
 check-names: ## Enforce the package naming and layout convention
 	$(BASH) tools/check-names.sh
 
+# Cargo runs the doctests with the unit tests in CI. Use test-doc for a focused rerun.
+.PHONY: test-doc
+test-doc: ## Run just the host documentation examples
+	cargo test --doc $(HOST_SELECT) --target $(HOST_TARGET) $(HOST_BOARD_FEATURES) --features radio-esp32/https
+
 .PHONY: test-host
-test-host: test-boards ## Run host-side unit tests (every board manifest included)
+test-host: test-boards ## Run host tests and documentation examples (all board manifests)
 	cargo test -p kernel --no-default-features --target $(HOST_TARGET) --features board-esp32s2
 	cargo test $(HOST_SELECT) --target $(HOST_TARGET) $(HOST_BOARD_FEATURES) --features radio-esp32/https
 	cargo test -p kernel --no-default-features --target $(HOST_TARGET) \

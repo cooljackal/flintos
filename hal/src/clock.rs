@@ -23,6 +23,13 @@ pub trait MonotonicClock {
     ///
     /// # Safety
     /// Takes exclusive ownership of a hardware timer; nothing else may drive it.
+    ///
+    /// ```no_run
+    /// use hal::clock::*;
+    /// unsafe fn example<T: MonotonicClock>() {
+    ///     let started = unsafe { T::init() };
+    /// }
+    /// ```
     unsafe fn init() -> bool {
         false
     }
@@ -34,6 +41,13 @@ pub trait MonotonicClock {
     /// core, because it is one hardware counter rather than kernel bookkeeping.
     ///
     /// [`init`]: MonotonicClock::init
+    ///
+    /// ```no_run
+    /// use hal::clock::*;
+    /// fn example<T: MonotonicClock>() {
+    ///     let timestamp = T::now_us();
+    /// }
+    /// ```
     fn now_us() -> Option<u64> {
         None
     }

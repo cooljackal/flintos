@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Protect packet contents and authenticate cleartext headers together.
+//! Keep the nonce unique for each encryption under a given key.
+//!
 //! AES-CCM, from RFC 3610 / NIST SP 800-38C.
 //!
 //! The cipher on the wire: CCMP protects every WPA2 data frame with AES-128 in
@@ -125,6 +128,15 @@ fn ctr_xor(cipher: &Aes128, nonce: &[u8], data: &mut [u8], start: u16) {
 /// Writes the ciphertext (same length as the plaintext) into `out`, and
 /// returns the `mic_len`-byte MIC. The 802.11 caller appends the MIC to the
 /// frame; keeping it separate here avoids a second length to get wrong.
+///
+/// ```rust
+/// use crypto::ccm;
+/// let key = [7; 16];
+/// let nonce = [1; 13]; // Use a fresh nonce for each message under this key.
+/// let mut wire = [0; 4];
+/// let tag = ccm::encrypt(&key, &nonce, b"id", b"data", 8, &mut wire).unwrap();
+/// let transmitted_tag = &tag[..8];
+/// ```
 pub fn encrypt(
     key: &[u8; 16],
     nonce: &[u8],
@@ -159,6 +171,17 @@ pub fn encrypt(
 /// Writes the recovered plaintext into `out` only if the MIC verifies; on
 /// failure `out` is zeroed and [`Error::Mic`] is returned, so unauthenticated
 /// plaintext never reaches the caller.
+///
+/// ```rust
+/// use crypto::ccm;
+/// let key = [7; 16];
+/// let nonce = [1; 13]; // Use a fresh nonce for each message under this key.
+/// let mut wire = [0; 4];
+/// let tag = ccm::encrypt(&key, &nonce, b"id", b"data", 8, &mut wire).unwrap();
+/// let mut plain = [0; 4];
+/// ccm::decrypt(&key, &nonce, b"id", &wire, &tag[..8], &mut plain).unwrap();
+/// assert_eq!(&plain, b"data");
+/// ```
 pub fn decrypt(
     key: &[u8; 16],
     nonce: &[u8],

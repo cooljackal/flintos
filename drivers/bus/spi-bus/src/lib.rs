@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Wrap an initialized SPI peripheral in [`SpiBus`] to serialize transactions.
+//! Use `api::BusHandle` to pass the bus to a logical driver.
+//!
 //! SPI bus abstraction.
 //!
 //! Wraps a [`PhysicalTransfer`] impl and exposes the [`Bus`] trait as a list
@@ -47,6 +50,12 @@ impl<P: PhysicalTransfer> SpiBus<P> {
     /// The bus's configuration (pins, mode, speed) is applied to the physical
     /// driver at `init` time before it is handed here; this wrapper holds no
     /// copy of its own, and speed changes go straight through to `phys`.
+    ///
+    /// ```no_run
+    /// fn example(pins: impl api::PhysicalTransfer) {
+    ///     let bus = spi_bus::SpiBus::new(pins);
+    /// }
+    /// ```
     pub const fn new(phys: P) -> Self {
         Self { phys: Mutex::new(phys) }
     }

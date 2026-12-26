@@ -31,6 +31,11 @@ pub struct Window {
 }
 
 impl Window {
+    /// ```rust
+    /// use hal::isolation::*;
+    /// let stack = Region::stack(0x2000_0000, 4096).unwrap();
+    /// assert!(!stack.usable().contains(0x2000_0000, 4));
+    /// ```
     pub fn contains(self, address: u32, bytes: u32) -> bool {
         bytes != 0
             && address >= self.start
@@ -50,6 +55,10 @@ pub struct Region {
 }
 
 impl Region {
+    /// ```rust
+    /// use hal::isolation::*;
+    /// let data = Region::new(0x2000_0000, 1024, Access::ReadWrite).unwrap();
+    /// ```
     pub fn new(base: u32, size: u32, access: Access) -> Result<Self, Error> {
         if size < 256 || !size.is_power_of_two() {
             return Err(Error::Size);
@@ -67,6 +76,12 @@ impl Region {
     }
 
     /// Deny the bottom eighth; it is not included in the usable stack window.
+    ///
+    /// ```rust
+    /// use hal::isolation::*;
+    /// let stack = Region::stack(0x2000_0000, 4096).unwrap();
+    /// assert!(stack.guarded());
+    /// ```
     pub fn stack(base: u32, size: u32) -> Result<Self, Error> {
         let mut region = Self::new(base, size, Access::ReadWrite)?;
         if size < 1024 {
@@ -76,19 +91,44 @@ impl Region {
         Ok(region)
     }
 
+    /// ```rust
+    /// use hal::isolation::*;
+    /// let stack = Region::stack(0x2000_0000, 4096).unwrap();
+    /// assert_eq!(stack.base(), 0x2000_0000);
+    /// ```
     pub const fn base(self) -> u32 {
         self.base
     }
+    /// ```rust
+    /// use hal::isolation::*;
+    /// let stack = Region::stack(0x2000_0000, 4096).unwrap();
+    /// assert_eq!(stack.size(), 4096);
+    /// ```
     pub const fn size(self) -> u32 {
         self.size
     }
+    /// ```rust
+    /// use hal::isolation::*;
+    /// let stack = Region::stack(0x2000_0000, 4096).unwrap();
+    /// assert_eq!(stack.access(), Access::ReadWrite);
+    /// ```
     pub const fn access(self) -> Access {
         self.access
     }
+    /// ```rust
+    /// use hal::isolation::*;
+    /// let stack = Region::stack(0x2000_0000, 4096).unwrap();
+    /// assert!(stack.guarded());
+    /// ```
     pub const fn guarded(self) -> bool {
         self.guard
     }
 
+    /// ```rust
+    /// use hal::isolation::*;
+    /// let stack = Region::stack(0x2000_0000, 4096).unwrap();
+    /// let space = stack.usable();
+    /// ```
     pub fn usable(self) -> Window {
         Window {
             start: self.base + if self.guard { self.size / 8 } else { 0 },
@@ -96,6 +136,12 @@ impl Region {
         }
     }
 
+    /// ```rust
+    /// use hal::isolation::*;
+    /// let stack = Region::stack(0x2000_0000, 4096).unwrap();
+    /// let ram = Region::new(0x2000_0000, 8192, Access::ReadWrite).unwrap();
+    /// assert!(stack.fits(ram.usable()));
+    /// ```
     pub fn fits(self, window: Window) -> bool {
         window.contains(self.base, self.size)
     }
@@ -115,6 +161,13 @@ pub struct TaskMemory {
 }
 
 impl TaskMemory {
+    /// ```rust
+    /// use hal::isolation::*;
+    /// let stack = Region::stack(0x2000_0000, 4096).unwrap();
+    /// let code = Region::new(0x0800_0000, 4096, Access::ReadExecute).unwrap();
+    /// let task = TaskMemory::new(code, stack, None, 0x0800_0001).unwrap();
+    /// assert!(task.data().is_none());
+    /// ```
     pub fn new(
         code: Region,
         stack: Region,
@@ -136,18 +189,47 @@ impl TaskMemory {
         Ok(Self { code, stack, data })
     }
 
+    /// ```rust
+    /// use hal::isolation::*;
+    /// let stack = Region::stack(0x2000_0000, 4096).unwrap();
+    /// let code = Region::new(0x0800_0000, 4096, Access::ReadExecute).unwrap();
+    /// let task = TaskMemory::new(code, stack, None, 0x0800_0001).unwrap();
+    /// assert_eq!(task.code().base(), 0x0800_0000);
+    /// ```
     pub const fn code(self) -> Region {
         self.code
     }
+    /// ```rust
+    /// use hal::isolation::*;
+    /// let stack = Region::stack(0x2000_0000, 4096).unwrap();
+    /// let code = Region::new(0x0800_0000, 4096, Access::ReadExecute).unwrap();
+    /// let task = TaskMemory::new(code, stack, None, 0x0800_0001).unwrap();
+    /// assert!(task.stack().guarded());
+    /// ```
     pub const fn stack(self) -> Region {
         self.stack
     }
+    /// ```rust
+    /// use hal::isolation::*;
+    /// let stack = Region::stack(0x2000_0000, 4096).unwrap();
+    /// let code = Region::new(0x0800_0000, 4096, Access::ReadExecute).unwrap();
+    /// let task = TaskMemory::new(code, stack, None, 0x0800_0001).unwrap();
+    /// assert!(task.data().is_none());
+    /// ```
     pub const fn data(self) -> Option<Region> {
         self.data
     }
 
     /// Validate an exception frame before any privileged read/write through
     /// the user-controlled stack pointer. Reserve the software save area too.
+    ///
+    /// ```rust
+    /// use hal::isolation::*;
+    /// let stack = Region::stack(0x2000_0000, 4096).unwrap();
+    /// let code = Region::new(0x0800_0000, 4096, Access::ReadExecute).unwrap();
+    /// let task = TaskMemory::new(code, stack, None, 0x0800_0001).unwrap();
+    /// let valid = task.exception_frame(0x2000_0fe0);
+    /// ```
     pub fn exception_frame(self, psp: u32) -> bool {
         psp & 7 == 0
             && psp

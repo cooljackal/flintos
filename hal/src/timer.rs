@@ -24,22 +24,64 @@ pub trait CompareTimer: Sized {
     /// # Safety
     /// Takes exclusive ownership of the timer's registers; nothing else may
     /// drive it.
+    ///
+    /// ```no_run
+    /// use hal::timer::*;
+    /// unsafe fn example<T: CompareTimer>() {
+    ///     let timer = unsafe { T::claim() };
+    /// }
+    /// ```
     unsafe fn claim() -> Option<Self>;
 
     /// The peripheral interrupt source to route to a CPU interrupt input.
+    ///
+    /// ```no_run
+    /// use hal::timer::*;
+    /// fn example(timer: &impl CompareTimer) {
+    ///     let source = timer.interrupt_source();
+    /// }
+    /// ```
     fn interrupt_source(&self) -> u8;
 
     /// Unmask the timer's interrupt. Called once, at init.
+    ///
+    /// ```no_run
+    /// use hal::timer::*;
+    /// fn example(timer: &impl CompareTimer) {
+    ///     timer.enable_interrupt();
+    /// }
+    /// ```
     fn enable_interrupt(&self);
 
     /// Fire an interrupt `after_us` microseconds from now. Replaces any pending
     /// alarm — there is one compare register, so this is a single deadline.
+    ///
+    /// ```no_run
+    /// use hal::timer::*;
+    /// fn example(timer: &impl CompareTimer) {
+    ///     timer.set_after_us(1_000);
+    /// }
+    /// ```
     fn set_after_us(&self, after_us: u64);
 
     /// Disarm a pending alarm. The counter keeps running.
+    ///
+    /// ```no_run
+    /// use hal::timer::*;
+    /// fn example(timer: &impl CompareTimer) {
+    ///     timer.clear_alarm();
+    /// }
+    /// ```
     fn clear_alarm(&self);
 
     /// Acknowledge a fired interrupt. The source is level-triggered, so a
     /// handler that returns without clearing it re-enters forever.
+    ///
+    /// ```no_run
+    /// use hal::timer::*;
+    /// fn example(timer: &impl CompareTimer) {
+    ///     timer.clear_interrupt();
+    /// }
+    /// ```
     fn clear_interrupt(&self);
 }

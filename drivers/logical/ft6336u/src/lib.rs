@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Poll [`Ft6336u::touch1`] for the first contact or [`Ft6336u::touch_count`]
+//! when you only need to know whether the panel is pressed.
+//!
 //! FocalTech FT6336U — self-capacitive touch-panel controller.
 //!
 //! The touch panel on the M5Stack Core2, at I2C [`ADDR`]. Layer 3: it knows the
@@ -105,26 +108,56 @@ impl<'a> Ft6336u<'a> {
     ///
     /// Takes anything that converts into a [`BusHandle`], so a caller passes a
     /// plain `&device`: `Ft6336u::new(&controller.device(ft6336u::ADDR))`.
+    ///
+    /// ```no_run
+    /// fn example(bus: api::BusHandle<'_>) {
+    ///     let device = ft6336u::Ft6336u::new(bus);
+    /// }
+    /// ```
     pub fn new(bus: impl Into<BusHandle<'a>>) -> Self {
         Self { bus: bus.into() }
     }
 
     /// The vendor id register (`0x11` on a FocalTech part).
+    ///
+    /// ```no_run
+    /// fn example(device: &ft6336u::Ft6336u<'_>) {
+    ///     let focaltech_id = device.focaltech_id().unwrap();
+    /// }
+    /// ```
     pub fn focaltech_id(&self) -> BusResult<u8> {
         self.bus.read_reg(REG_FOCALTECH_ID)
     }
 
     /// The chip id register — informational; its value varies across the family.
+    ///
+    /// ```no_run
+    /// fn example(device: &ft6336u::Ft6336u<'_>) {
+    ///     let chip_id = device.chip_id().unwrap();
+    /// }
+    /// ```
     pub fn chip_id(&self) -> BusResult<u8> {
         self.bus.read_reg(REG_CHIP_ID)
     }
 
     /// Whether an FT6336U (or a family sibling) is answering, by its vendor id.
+    ///
+    /// ```no_run
+    /// fn example(device: &ft6336u::Ft6336u<'_>) {
+    ///     let is_present = device.is_present().unwrap();
+    /// }
+    /// ```
     pub fn is_present(&self) -> BusResult<bool> {
         Ok(self.focaltech_id()? == FOCALTECH_ID)
     }
 
     /// How many points are being touched right now (0, 1 or 2).
+    ///
+    /// ```no_run
+    /// fn example(device: &ft6336u::Ft6336u<'_>) {
+    ///     let touch_count = device.touch_count().unwrap();
+    /// }
+    /// ```
     pub fn touch_count(&self) -> BusResult<u8> {
         Ok(self.bus.read_reg(REG_TD_STATUS)? & 0x0F)
     }
@@ -134,6 +167,12 @@ impl<'a> Ft6336u<'a> {
     /// One burst read of `TD_STATUS` and the point-1 bytes, so the count and the
     /// coordinate come from the same instant rather than two reads that could
     /// straddle a finger landing.
+    ///
+    /// ```no_run
+    /// fn example(device: &ft6336u::Ft6336u<'_>) {
+    ///     let first_touch = device.touch1().unwrap();
+    /// }
+    /// ```
     pub fn touch1(&self) -> BusResult<Option<Touch>> {
         let mut b = [0u8; 5];
         self.bus.read_regs(REG_TD_BLOCK, &mut b)?;

@@ -24,6 +24,14 @@ pub use hal::{ConnectError, CpuInt};
 /// the interrupt crossbar and unmasks a CPU input on your behalf. A handler
 /// that blocks, is slow, or fails to acknowledge its peripheral is a wedged or
 /// re-entering core, which the type system cannot catch — hence `unsafe`.
+///
+/// ```no_run
+/// // Safety: the board reserves this source for the handler, which clears it.
+/// unsafe fn install(source: u8, handler: fn()) {
+///     let line = unsafe { api::interrupt::connect(source, handler) };
+///     assert!(line.is_ok());
+/// }
+/// ```
 pub unsafe fn connect(source: u8, handler: fn()) -> Result<CpuInt, ConnectError> {
     extern "Rust" {
         fn _flint_sys_interrupt_connect(

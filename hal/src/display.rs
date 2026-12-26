@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Implement this interface to connect a panel such as `ili9342c` to your
+//! transport. The panel chooses drawing commands and the transport moves pixels.
+//!
 //! The contract between a display *panel* driver and the *interface* that moves
 //! its bytes.
 //!
@@ -50,28 +53,82 @@ pub enum DisplayError {
 pub trait DisplayInterface {
     /// Begin a transaction: assert chip-select. Commands, data and pixels sent
     /// before the matching [`end`](Self::end) share one held CS.
+    ///
+    /// ```no_run
+    /// use hal::display::*;
+    /// fn example(lcd: &mut impl DisplayInterface) {
+    ///     lcd.start().unwrap();
+    ///     lcd.command(0x29).unwrap();
+    ///     lcd.end().unwrap();
+    /// }
+    /// ```
     fn start(&mut self) -> Result<(), DisplayError>;
 
     /// End the transaction: deassert chip-select.
+    ///
+    /// ```no_run
+    /// use hal::display::*;
+    /// fn example(lcd: &mut impl DisplayInterface) {
+    ///     lcd.start().unwrap();
+    ///     lcd.command(0x29).unwrap();
+    ///     lcd.end().unwrap();
+    /// }
+    /// ```
     fn end(&mut self) -> Result<(), DisplayError>;
 
     /// Send one command byte, with the data/command line low.
+    ///
+    /// ```no_run
+    /// use hal::display::*;
+    /// fn example(lcd: &mut impl DisplayInterface) {
+    ///     lcd.start().unwrap();
+    ///     lcd.command(0x2c).unwrap();
+    ///     lcd.end().unwrap();
+    /// }
+    /// ```
     fn command(&mut self, cmd: u8) -> Result<(), DisplayError>;
 
     /// Send command arguments or small data, with the data/command line high.
     /// For a handful of bytes (a window address, a register value); pixel runs
     /// go through [`fill`](Self::fill) / [`pixels`](Self::pixels).
+    ///
+    /// ```no_run
+    /// use hal::display::*;
+    /// fn example(lcd: &mut impl DisplayInterface) {
+    ///     lcd.start().unwrap();
+    ///     lcd.data(&[0, 0]).unwrap();
+    ///     lcd.end().unwrap();
+    /// }
+    /// ```
     fn data(&mut self, bytes: &[u8]) -> Result<(), DisplayError>;
 
     /// Stream `count` copies of one RGB565 pixel — a solid fill — as pixel data.
     ///
     /// The interface packs the color once and streams it by DMA, so a full-screen
     /// clear costs no per-pixel CPU work.
+    ///
+    /// ```no_run
+    /// use hal::display::*;
+    /// fn example(lcd: &mut impl DisplayInterface) {
+    ///     lcd.start().unwrap();
+    ///     lcd.fill(0xf800, 64).unwrap();
+    ///     lcd.end().unwrap();
+    /// }
+    /// ```
     fn fill(&mut self, color: u16, count: usize) -> Result<(), DisplayError>;
 
     /// Stream a run of RGB565 pixels — a blit — as pixel data.
     ///
     /// The interface converts to wire order and streams by DMA, overlapping the
     /// conversion of the next chunk with the transfer of the current one.
+    ///
+    /// ```no_run
+    /// use hal::display::*;
+    /// fn example(lcd: &mut impl DisplayInterface) {
+    ///     lcd.start().unwrap();
+    ///     lcd.pixels(&[0xf800, 0x07e0]).unwrap();
+    ///     lcd.end().unwrap();
+    /// }
+    /// ```
     fn pixels(&mut self, pixels: &[u16]) -> Result<(), DisplayError>;
 }

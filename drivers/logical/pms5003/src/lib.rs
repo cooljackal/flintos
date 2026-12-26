@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Poll a UART for complete particulate measurements. Keep the same [`Pms5003`]
+//! between polls so a partial frame survives until the next read.
+//!
 //! Plantower PMS5003 active mode, 9600 baud 8N1.
 //! [Appendix I](https://cdn-shop.adafruit.com/product-files/3686/plantower-pms5003-manual_v2-3.pdf).
 
@@ -10,12 +13,23 @@ use api::{frames::Frames, ByteStream, StreamErrors};
 pub struct Pms5003<'a>(Frames<'a, 32>);
 
 impl<'a> Pms5003<'a> {
+    /// ```no_run
+    /// fn example(uart: &dyn api::ByteStream) {
+    ///     let device = pms5003::Pms5003::new(uart);
+    /// }
+    /// ```
     pub fn new(port: &'a dyn ByteStream) -> Self {
         Self(Frames::new(port))
     }
 
     /// Read at most one frame's worth of bytes. Poll again after noise,
     /// checksum failures or an incomplete sample return `Ok(None)`.
+    ///
+    /// ```no_run
+    /// fn example(device: &mut pms5003::Pms5003<'_>) {
+    ///     let next_sample = device.poll().unwrap();
+    /// }
+    /// ```
     pub fn poll(&mut self) -> Result<Option<Reading>, StreamErrors> {
         Ok(self.0.poll(valid)?.map(decode))
     }

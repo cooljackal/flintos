@@ -37,6 +37,13 @@ const PTK_LEN: usize = 48;
 /// same nonce twice.
 pub trait Rng {
     /// Fill `buf` with cryptographically random bytes.
+    ///
+    /// ```no_run
+    /// fn example(rng: &mut impl wpa::handshake::Rng) {
+    ///     let mut nonce = [0; 32];
+    ///     rng.fill(&mut nonce);
+    /// }
+    /// ```
     fn fill(&mut self, buf: &mut [u8]);
 }
 
@@ -98,6 +105,13 @@ pub struct Supplicant {
 impl Supplicant {
     /// A supplicant for one association. `pmk` is from
     /// [`crypto::wpa_psk`], `aa` the AP's MAC, `spa` this station's MAC.
+    ///
+    /// ```no_run
+    /// fn example(pmk: [u8; 32], ap: [u8; 6], station: [u8; 6]) {
+    ///     let client = wpa::handshake::Supplicant::new(pmk, ap, station);
+    ///     let initial = client.state();
+    /// }
+    /// ```
     pub fn new(pmk: [u8; 32], aa: [u8; 6], spa: [u8; 6]) -> Self {
         Self {
             pmk,
@@ -113,6 +127,13 @@ impl Supplicant {
     }
 
     /// The current state.
+    ///
+    /// ```no_run
+    /// fn example(pmk: [u8; 32], ap: [u8; 6], station: [u8; 6]) {
+    ///     let client = wpa::handshake::Supplicant::new(pmk, ap, station);
+    ///     let initial = client.state();
+    /// }
+    /// ```
     pub fn state(&self) -> State {
         self.state
     }
@@ -134,6 +155,12 @@ impl Supplicant {
 
     /// Feed one received EAPOL-Key frame (starting at the 802.1X header) and a
     /// randomness source. Returns the action to take.
+    ///
+    /// ```no_run
+    /// fn receive(client: &mut wpa::handshake::Supplicant, frame: &[u8], rng: &mut impl wpa::handshake::Rng) {
+    ///     let action = client.on_eapol(frame, rng);
+    /// }
+    /// ```
     pub fn on_eapol(&mut self, frame: &[u8], rng: &mut impl Rng) -> Action<'_> {
         let key = match EapolKey::parse(frame) {
             Some(k) => k,
