@@ -105,6 +105,9 @@ mod target {
     impl<'s> Stream<'_, 's> {
         fn poll(&mut self) -> Result<&mut tcp::Socket<'s>, ErrorKind> {
             let now = api::timer::now_ms();
+            if !crate::station::link_up() {
+                return Err(ErrorKind::ConnectionAborted);
+            }
             if now >= self.deadline {
                 return Err(ErrorKind::TimedOut);
             }

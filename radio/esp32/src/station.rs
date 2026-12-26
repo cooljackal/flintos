@@ -241,6 +241,28 @@ const ST_DISCONNECTED: u8 = 0;
 const ST_CONNECTING: u8 = 1;
 const ST_CONNECTED: u8 = 2;
 
+#[cfg(target_os = "none")]
+pub(crate) fn link_up() -> bool {
+    STATE.load(Ordering::Acquire) == ST_CONNECTED
+}
+
+/// Wait between failed station attempts, capped at 30 seconds. Reset after
+/// an application exchange, so a flapping link cannot defeat the backoff.
+#[derive(Default)]
+pub struct Backoff(u8);
+
+impl Backoff {
+    pub fn failure_ms(&mut self) -> u32 {
+        let delay = (500u32 << self.0).min(30_000);
+        self.0 = (self.0 + 1).min(6);
+        delay
+    }
+
+    pub fn recovered(&mut self) {
+        self.0 = 0;
+    }
+}
+
 fn state_from_byte(b: u8) -> StationState {
     match b {
         ST_CONNECTING => StationState::Connecting,
@@ -493,6 +515,19 @@ fn security_from_authmode(mode: u32) -> Security {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failures_back_off_until_data_moves() {
+        let mut retry = Backoff::default();
+        for expected in [500, 1000, 2000, 4000, 8000, 16000, 30000] {
+            assert_eq!(retry.failure_ms(), expected);
+        }
+        for _ in 0..300 {
+            assert_eq!(retry.failure_ms(), 30000);
+        }
+        retry.recovered();
+        assert_eq!(retry.failure_ms(), 500);
+    }
 
     #[test]
     fn only_an_explicit_association_event_opens_the_link() {

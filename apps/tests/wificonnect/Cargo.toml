@@ -28,6 +28,8 @@ default = ["kernel/debug-level-1"]
 # See wifiscan: link Espressif's archives. Off by default; the useful build is
 #     FLINT_WIFI_SSID=.. FLINT_WIFI_PASS=.. make flash APP=wificonnect BOARD=.. EXTRA_FEATURES=blobs
 blobs = []
+# Force a local disconnect once and shorten only the client lease timer.
+recovery-test = ["blobs", "radio-esp32/short-lease"]
 https = ["blobs", "radio-esp32/https", "kernel/large-task-stacks"]
 
 # Board, debug level and radio mode are chosen on the command line and passed

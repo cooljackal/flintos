@@ -492,7 +492,13 @@ mod tls;
 /// Fetch the pinned test site over TLS 1.3. Requires an associated station.
 #[cfg(all(feature = "https", target_os = "none"))]
 pub fn https_probe(timeout_ms: u64) -> Result<Probe, &'static str> {
-    service(tls::HOST, 443, timeout_ms, |_| false, true)
+    https_service(timeout_ms, |_| false)
+}
+
+/// Keep polling the lease after a successful pinned HTTPS exchange.
+#[cfg(all(feature = "https", target_os = "none"))]
+pub fn https_service(timeout_ms: u64, keep: impl FnMut(&Probe) -> bool) -> Result<Probe, &'static str> {
+    service(tls::HOST, 443, timeout_ms, keep, true)
 }
 
 #[cfg(target_os = "none")]
@@ -534,8 +540,18 @@ fn service(
     let mut dns_queries: [Option<dns::DnsQuery>; 1] = [None];
     let mut tcp_rx = [0u8; 2048];
     let mut tcp_tx = [0u8; 512];
+    // smoltcp normally suppresses unchanged renewals. Request ACK metadata
+    // in the hardware test so it can distinguish a renewal from link uptime.
+    #[cfg(feature = "short-lease")]
+    let mut ack = [0u8; 576];
     let mut sockets = SocketSet::new(&mut sock_storage[..]);
     let dhcp_h = sockets.add(dhcpv4::Socket::new());
+    #[cfg(feature = "short-lease")]
+    {
+        let dhcp = sockets.get_mut::<dhcpv4::Socket>(dhcp_h);
+        dhcp.set_max_lease_duration(Some(smoltcp::time::Duration::from_secs(40)));
+        dhcp.set_receive_packet_buffer(&mut ack);
+    }
     let dns_h = sockets.add(dns::Socket::new(&[], &mut dns_queries[..]));
     let tcp_h = sockets.add(tcp::Socket::new(
         tcp::SocketBuffer::new(&mut tcp_rx[..]),
@@ -571,6 +587,9 @@ fn service(
     let start = api::timer::now_ms();
 
     loop {
+        if !crate::station::link_up() {
+            return Err("link lost");
+        }
         iface.poll(now(), &mut device, &mut sockets);
 
         match phase {
@@ -707,9 +726,13 @@ fn service(
         }
         let last = api::timer::now_ms();
         while api::timer::now_ms().saturating_sub(last) < 30_000 {
+            if !crate::station::link_up() {
+                return Err("link lost");
+            }
             iface.poll(now(), &mut device, &mut sockets);
             match sockets.get_mut::<dhcpv4::Socket>(dhcp_h).poll() {
                 Some(dhcpv4::Event::Configured(cfg)) => {
+                    api::log_info!("[health] lease renewed");
                     iface.update_ip_addrs(|a| {
                         a.clear();
                         let _ = a.push(IpCidr::Ipv4(cfg.address));

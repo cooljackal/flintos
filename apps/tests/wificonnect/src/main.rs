@@ -88,59 +88,63 @@ fn run() {
         bssid: None,
         channel: None,
     };
-    let start = api::timer::now_ms();
-    let accepted = match station.connect(&req) {
-        Ok(()) => true,
-        Err(e) => {
-            api::log_error!("connect refused: {:?}", e);
-            false
-        }
-    };
-    let staged = api::timer::now_ms();
-    api::log_info!("[health] config_ms={} accepted={}", staged - start, accepted);
-
     use hal::wifi::StationState;
-    if accepted {
-        task::wait_until(|| station.status().state != StationState::Connecting, 20_000);
-    }
-    let state = station.status().state;
-    api::log_info!("[health] join_ms={} state={:?}", api::timer::now_ms() - staged, state);
-    if state == StationState::Connected {
-        #[cfg(not(feature = "https"))]
-        let mut first = true;
-        #[cfg(feature = "https")]
-        let result = radio_esp32::net::https_probe(45_000).map(|p| {
-            if let Ok(line) = core::str::from_utf8(&p.resp[..p.resp_len]) {
-                api::log_info!("[net] HTTPS {:?}", line.lines().next());
-            }
-            p
-        });
-        #[cfg(not(feature = "https"))]
-        let result = radio_esp32::net::dns_tcp_service("example.com", 80, 20_000, |p| {
-            if first {
-                first = false;
-                if let Ok(line) = core::str::from_utf8(&p.resp[..p.resp_len]) {
-                    api::log_info!("[net] peer said: {:?}", line.lines().next());
-                }
-            }
-            api::log_info!("[net] state {:?}, refreshing gateway", station.status().state);
-            station.status().state == StationState::Connected
-        });
-        if let Err(e) = result {
-            api::log_error!("[net] probe failed: {}", e);
-        }
-    } else {
-        api::log_warn!("join unsuccessful; not starting the network");
-    }
-
-    // Report the running state each second thereafter.
-    let mut i = 0;
+    let mut retry = radio_esp32::station::Backoff::default();
+    #[cfg(feature = "recovery-test")]
+    let mut exercise = true;
     loop {
-        task::sleep_ms(1000);
-        i += 1;
-        if i % 5 == 0 {
-            api::log_info!("state: {:?}", station.status().state);
+        // Never submit a second connect while an earlier request is pending.
+        if station.status().state == StationState::Disconnected {
+            let start = api::timer::now_ms();
+            match station.connect(&req) {
+                Ok(()) => {
+                    let staged = api::timer::now_ms();
+                    task::wait_until(|| station.status().state != StationState::Connecting, 20_000);
+                    api::log_info!("[health] config_ms={} join_ms={} state={:?}",
+                        staged - start, api::timer::now_ms() - staged, station.status().state);
+                }
+                Err(e) => api::log_error!("connect refused: {:?}", e),
+            }
         }
+        if station.status().state == StationState::Connected {
+            let mut first = true;
+            let keep = |probe: &radio_esp32::net::Probe| {
+                if first {
+                    first = false;
+                    retry.recovered();
+                    if let Ok(line) = core::str::from_utf8(&probe.resp[..probe.resp_len]) {
+                        api::log_info!("[net] peer said: {:?}", line.lines().next());
+                    }
+                    #[cfg(feature = "recovery-test")]
+                    if exercise {
+                        exercise = false;
+                        api::log_info!("[retry] requesting test disconnect");
+                        return false;
+                    }
+                }
+                api::log_info!("[health] online events_lost={}", radio_esp32::events::dropped());
+                true
+            };
+            #[cfg(feature = "https")]
+            let result = radio_esp32::net::https_service(45_000, keep);
+            #[cfg(not(feature = "https"))]
+            let result = radio_esp32::net::dns_tcp_service("example.com", 80, 20_000, keep);
+            if let Err(e) = result {
+                api::log_warn!("[retry] service ended: {}", e);
+            }
+            #[cfg(feature = "recovery-test")]
+            if result.is_ok() {
+                let _ = station.disconnect();
+                task::wait_until(|| station.status().state == StationState::Disconnected, 3000);
+            }
+        }
+        if station.status().state == StationState::Connecting {
+            let _ = station.disconnect();
+            task::wait_until(|| station.status().state == StationState::Disconnected, 3000);
+        }
+        let delay = retry.failure_ms();
+        api::log_info!("[retry] delay_ms={} state={:?}", delay, station.status().state);
+        task::sleep_ms(delay);
     }
 }
 
