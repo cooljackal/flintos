@@ -84,3 +84,46 @@ interface, one TCP socket and one DNS socket. Its four-packet pool is
 allocated once from internal memory and retained across reconnects.
 The experimental app uses a 32 KiB task stack even for plain HTTP.
 The default backend remains smoltcp.
+
+## Stack comparison
+
+**Keep smoltcp as the default.** Xarxa saved about 9 KiB of linked flash
+but left about 6 KiB less free heap on each board. Its timing advantage
+on the Core2 reversed on the S2. Both stacks recovered from a real link
+interruption on the Core2. These samples give no consistent speed or
+reliability advantage that would justify changing the default.
+
+Five resets per row, same network, release profile, 32 KiB task stack,
+and pinned HTTPS request. Every reset eventually returned HTTP 200.
+Times are in milliseconds. The boot column includes association and retries.
+The exchange column covers DHCP, DNS, TCP and TLS through the status line
+on the successful attempt. Free heap is the median after the first response.
+Flash is the build report total before image padding.
+
+| Board | Stack | Boot median (range) | Exchange median (range) | Free bytes | Flash KiB |
+|---|---|---:|---:|---:|---:|
+| Core2 | smoltcp | 12,384 (4,938–26,523) | 10,358 (1,823–24,536) | 118,400 | 516.4 |
+| Core2 | Xarxa | 5,198 (3,784–15,077) | 1,870 (1,275–4,583) | 112,424 | 507.3 |
+| S2-WROVER | smoltcp | 9,803 (9,665–19,840) | 5,382 (5,256–15,374) | 85,856 | 467.6 |
+| S2-WROVER | Xarxa | 20,099 (10,164–21,045) | 15,701 (5,719–16,612) | 79,680 | 458.4 |
+
+One Core2 boot per stack retried automatically. Neither S2 series retried.
+Nineteen complete initial health reports showed zero losses. One S2 Xarxa
+capture ended during the health report after the status and heap readings.
+Some DHCP acquisitions took 10–20 seconds. The runs were sequential on a
+live network, so the measurements include network variation and cannot
+isolate stack processing time.
+
+All four board and stack combinations also passed the 15-minute soak
+with 16 HTTP 200 responses each, alternating HTTPS and HTTP. No retries,
+queue drops, transmit failures or lost events were reported. The smallest
+sampled largest free blocks for Xarxa were 107,664 bytes on Core2 and
+78,576 bytes on S2-WROVER. These tests did not exercise access point
+power cycling or a controlled group-key rotation.
+
+To reproduce, flash `wificonnect` with `EXTRA_FEATURES=soak` and then
+`EXTRA_FEATURES=xarxa,soak`. Save a separate UART log from each reset
+through the first online health report. Run
+`python tools/wifi-soak.py --boots boot1.log boot2.log boot3.log boot4.log boot5.log`
+once per board and stack. The tool counts retries and reports the number
+of complete zero-loss health reports separately from HTTPS success.

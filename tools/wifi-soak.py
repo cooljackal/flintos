@@ -3,7 +3,48 @@
 
 import argparse
 import re
+from statistics import median
 from pathlib import Path
+
+
+def boot_samples(captures):
+    """One UART capture per reset, including any retries before first success."""
+    boots, exchanges, free = [], [], []
+    total = retries = clean = 0
+    for capture in captures:
+        total += 1
+        lines = []
+        for line in capture:
+            lines.append(line)
+            if "[health] online" in line:
+                break
+        retries += any("[retry]" in line for line in lines)
+        sample = "\n".join(lines)
+        results = re.findall(
+            r"\[\s*(\d+)\].*\[bench\] exchange=1 tls=true status=200 elapsed_ms=(\d+)", sample
+        )
+        if len(results) != 1:
+            continue
+        end, elapsed = map(int, results[0])
+        if elapsed > min(end, 45000):
+            continue
+        boots.append(end)
+        exchanges.append(elapsed)
+        heap = re.search(r"\[bench\] free=(\d+) largest=\d+", sample)
+        if heap:
+            free.append(int(heap[1]))
+        if "[health] online rx_drop=0 tx_fail=0 events_lost=0" in sample:
+            clean += 1
+    if not boots:
+        raise ValueError(f"no successful first exchanges in {total} captures")
+
+    def summary(values):
+        return f"{median(values):g} ({min(values)}-{max(values)})"
+
+    return (f"{len(boots)}/{total} HTTPS 200, retries on {retries}, "
+            f"{clean} zero-loss reports, median boot ms {summary(boots)}, "
+            f"median exchange ms {summary(exchanges)}, "
+            f"median free bytes {summary(free) if free else 'unknown'}")
 
 
 def check(lines, minutes):
@@ -67,6 +108,12 @@ def self_test():
     last = "[60600][task] INFO [bench] exchange=2 tls=false status=200 elapsed_ms=400"
     good = [first, sample, report, last, sample, report]
     check(good, 1)
+    slow = [first.replace("1000", "1100"), sample, report]
+    assert boot_samples([good, slow, good[:2], ["[retry]"] + good, ["PANIC"]]) == (
+        "4/5 HTTPS 200, retries on 1, 3 zero-loss reports, "
+        "median boot ms 1200 (1200-1200), median exchange ms 1000 (1000-1100), "
+        "median free bytes 8000 (8000-8000)"
+    )
     for bad in (
         good[:-1], good[:2] + good[3:], good[:4] + [report],
         good[:3], good + [first], good + ["[retry]"], good + ["PANIC"],
@@ -88,6 +135,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=int, default=15)
     mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--boots", nargs="+", type=Path, help="one capture per reset")
     mode.add_argument("--log", type=Path)
     mode.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
@@ -95,6 +143,10 @@ if __name__ == "__main__":
         self_test()
     else:
         try:
+            if args.boots:
+                print(boot_samples(path.read_text(encoding="utf-8", errors="replace").splitlines()
+                                   for path in args.boots))
+                raise SystemExit(0)
             with args.log.open(encoding="utf-8", errors="replace") as log:
                 print("PASS", check(log, args.minutes))
         except ValueError as error:

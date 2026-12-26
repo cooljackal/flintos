@@ -85,6 +85,9 @@ See the [S2 board guide](https://flintos.dev/hardware/board-esp32s2/) and [hardw
 
 ### ESP32 networking
 
+Both boards use smoltcp by default. The [stack comparison](doc/wifi-reliability.md#stack-comparison)
+covers the experimental Xarxa option, memory use and startup times.
+
 The **ESP32-S2-WROVER** joined a WPA2 network, obtained a DHCP lease and
 resolved `example.com` with smoltcp. HTTP and HTTPS both returned 200.
 [Run the S2 Wi-Fi tests](doc/esp32s2-acceptance.md#wi-fi-station).
