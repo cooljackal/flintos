@@ -23,6 +23,27 @@ Look for `S2 PASS` on UART0 at 115200 baud. The default test exercises
 scheduling, interrupts, DMA and UART loopback. It leaves the optional pad
 tests off. The serial bridge works without a native USB connection.
 
+## Factory data and CPU speed
+
+Run this check over the serial bridge with no jumpers attached.
+
+```sh
+make flash APP=s2-selftest BOARD=board-esp32s2 PORT=COM4 EXTRA_FEATURES=system-test
+```
+
+- `soc_esp32s2::efuse::identity()` reads the factory MAC address and chip revision.
+  `calibration()` returns ADC reference data when available. The S2-WROVER
+  returned V2 data for both ADC units. Voltage accuracy remains unmeasured.
+- FlintOS arms brownout reset at boot. The test reads back the settings.
+  A reset under reduced supply voltage remains untested.
+- The test changes the CPU between 80, 160 and 240 MHz and compares
+  scheduler time with a hardware timer. All 42 changes across seven boots passed.
+
+Use `kernel::power::set_cpu_frequency` only from a running task with the
+radio idle and no cycle-timed I/O in progress. It requires the 480 MHz PLL
+and keeps the peripheral bus at 80 MHz. Check the return value before
+assuming the change took effect.
+
 ## Peripheral checks
 
 Disconnect external devices from GPIO1–4, GPIO17 and GPIO18 before running

@@ -23,6 +23,7 @@ pins free. A panic or watchdog test intentionally resets the board.
 | Feature | What passed on the S2 | Limits and setup |
 |---|---|---|
 | Default | Nested distinct critical-section cells, priority boost and restoration, task deletion and mutex release, preempted recursion, stack usage, 1,000 ordered timer interrupts, counters, DMA copies and reversed completions simulated via timer interrupt, UART1 loopback and two independently cleared receive overruns, PWM, RNG activity | Changing samples do not establish entropy quality |
+| `system-test` | Read factory data, checked brownout settings and switched CPU speed | [System checks](#system-checks) use no external pins |
 | `race-test` | 10,000 events at 1,050 µs, with retry after a 1 ms receive timeout | Timeout counts vary with tick phase |
 | `serial-test` | UART0 RX, GPIO readback, PWM edges, SPI2 pad loopback, I²C0 missing device and two-byte read with simulated ACK/data | Send `S2RX` immediately on `SEND NOW` from a serial script. TX (43) temporarily carries binary signals. BOOT (0) is open-drain SCL. Leave BOOT released. External bus devices remain untested |
 | `adc-test` | ADC1 internal ground and weak pull-down/up/down | Leave GPIO1 open. Raw 13-bit counts only |
@@ -45,6 +46,18 @@ The PMS5003 normally uses 9600 baud.
 The standalone `uartecho` example uses UART1 internal loopback. Both `pwm`
 and `spitxrx` drive GPIO1. Leave that pad unconnected before flashing either
 example. PWM uses ten-bit resolution and SPI2 keeps its clock internal.
+
+## System checks
+
+```sh
+make flash APP=s2-selftest BOARD=board-esp32s2 PORT=COM4 EXTRA_FEATURES=system-test
+```
+
+| Check | Measured on the S2-WROVER | Limits |
+|---|---|---|
+| Factory data | MAC address and revision matched espflash. Both ADC units returned V2 startup and high reference values at all four attenuations. | Read-only. Host tests cover the V1 layout. Voltage accuracy was not measured. |
+| Brownout | The hardware reset configuration read back as armed after boot. | The boot threshold was preserved. Supply voltage was not lowered. |
+| CPU frequency | Seven boots completed six changes each across 80, 160 and 240 MHz. Cycle counts matched each selected rate. Scheduler time stayed within 1.5 ms of the independent timer over each 50 ms sleep. | The peripheral bus stayed at 80 MHz. The radio was idle. |
 
 ## Loopback tests
 

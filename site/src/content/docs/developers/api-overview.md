@@ -2,13 +2,14 @@
 title: API overview
 ---
 
+The [API reference](/api/api/) includes method signatures and examples
+generated from the Rust source. Start with [sending a queue message](/api/api/queue/),
+[sharing a device between tasks](/api/api/mutex/) or
+[reading a sensor register](/api/hal/bus/).
 
-**The full, always-current API reference is the generated rustdoc:**
-[**flintos API docs**](/api/api/). It is built
-from the doc comments on every push to `main`, so it never drifts from the code.
-
-This page is the map — what each part is and where to start. rustdoc answers
-*what's callable*; this answers *where to look*.
+Run `make test-doc` to check the examples locally. Host tests run examples
+that can execute on the development machine and compile those that need
+a kernel or device. The same checks run in CI through `make test-host`.
 
 ## Writing an application — the system API
 

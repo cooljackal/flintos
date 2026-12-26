@@ -53,6 +53,8 @@ Ordinary tasks and drivers remain trusted. See the [capability audit](doc/rp2040
 
 The single-core **ESP32-S2 (Xtensa LX7)** passed scheduling, priority inheritance,
 interrupt queue, watchdog, panic recovery, stack, metrics and DMA tests.
+The S2-WROVER also passed [CPU clock switching and factory data checks](doc/esp32s2-acceptance.md#system-checks)
+at 80, 160 and 240 MHz. Brownout reset configuration was verified by readback.
 See the [S2 board guide](https://flintos.dev/hardware/board-esp32s2/) and [hardware test results](doc/esp32s2-acceptance.md).
 
 ### Peripherals
@@ -155,7 +157,8 @@ Both have run on hardware.
 
 | Goal | Command |
 |---|---|
-| Run host tests | `make test-host` |
+| Run host tests, including API examples | `make test-host` |
+| Check [API examples][apidocs] only | `make test-doc` |
 | Run ESP32 self-tests | `make test-target BOARD=board-esp32-devkitc` |
 | Run RP2040 tests | `make test-arm-target` or a specific `test-arm-*` target |
 | Check dependency layers and package names | `make check-layers` and `make check-names` |
@@ -302,7 +305,7 @@ and drives a pin, a lib touches no hardware at all. Details in
 
 ```bash
 make               # list every target, with what it does
-make test-host     # unit tests, every crate, no hardware
+make test-host     # host unit tests and API examples
 make lint          # clippy, warnings denied
 make check-layers  # three-layer boundary enforcement
 make check-all     # check Xtensa and Arm targets
