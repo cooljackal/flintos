@@ -122,7 +122,9 @@ fn run() {
                         return false;
                     }
                 }
-                api::log_info!("[health] online events_lost={}", radio_esp32::events::dropped());
+                let (rx, tx) = radio_esp32::net::drops();
+                api::log_info!("[health] online rx_drop={} tx_fail={} events_lost={}",
+                    rx, tx, radio_esp32::events::dropped());
                 true
             };
             #[cfg(feature = "https")]

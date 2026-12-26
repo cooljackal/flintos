@@ -4,9 +4,8 @@
 //!
 //! Phase 6 of `doc/plan-radio.md`, issue #68. `smoltcp` is the TCP/IP stack —
 //! Rust, `no_std`, and heapless: it never allocates on its own, working instead
-//! from buffers we hand it. That suits ground rule 3, where only this tier
-//! allocates and the kernel stays static; every buffer here comes from the
-//! radio heap ([`kernel::heap`]).
+//! from buffers we hand it. The RX ring is static, socket buffers live on
+//! the network task stack, and TLS record buffers use the radio heap.
 //!
 //! # What this file is
 //!
@@ -32,7 +31,7 @@
 //! resolved, a TCP connection to it, and an `HTTP/1.1 200 OK` read back, all
 //! within a second of association. The ring behaviour is host-tested besides.
 //!
-//! Still to come for #68: **6.5** TLS, deferred by the plan.
+//! Enable the https feature for the pinned TLS 1.3 probe.
 
 use portable_atomic::{AtomicUsize, Ordering};
 
@@ -44,9 +43,9 @@ use smoltcp::time::Instant;
 /// FCS excluded (the MAC appends and strips the FCS). 14-byte header + 1500 MTU.
 pub const MTU: usize = 1514;
 
-/// How many received frames the queue holds before it drops the oldest. Sized
+/// How many received frames the queue holds before it refuses new frames. Sized
 /// to ride out a poll interval's worth of arrivals without stalling the MAC;
-/// 16 × [`MTU`] is ~24 KiB out of the radio heap.
+/// one slot is reserved to distinguish full from empty. Storage is static.
 pub const RX_SLOTS: usize = 16;
 
 /// `WIFI_IF_STA` — the interface index the station's frames ride, matching
@@ -163,6 +162,13 @@ impl RxQueue {
         Some(r)
     }
 
+    /// Discard the current backlog when starting a fresh network session.
+    /// Publish only the sampled head so concurrent arrivals are retained.
+    #[cfg(any(test, target_os = "none"))]
+    fn discard_pending(&self) {
+        self.tail.store(self.head.load(Ordering::Acquire), Ordering::Release);
+    }
+
     /// How many frames the ring has dropped, cumulative.
     pub fn dropped(&self) -> usize {
         self.dropped.load(Ordering::Relaxed)
@@ -265,6 +271,14 @@ impl phy::TxToken for WifiTxToken {
 /// borrow ends when this returns.
 #[cfg(target_os = "none")]
 fn tx_raw(frame: &[u8]) {
+    #[cfg(feature = "loss-test")]
+    if frame.get(12..14) == Some(&[8, 0]) && frame.get(23) == Some(&17)
+        && frame.get(34..38) == Some(&[0, 68, 0, 67])
+        && !DISCARDED.swap(true, Ordering::Relaxed)
+    {
+        api::log_info!("[stress] suppressed one DHCP request");
+        return;
+    }
     // SAFETY: the blob reads `len` bytes from `frame` and copies them before
     // returning; the pointer is valid for that read and outlives the call.
     let rc = unsafe {
@@ -277,6 +291,7 @@ fn tx_raw(frame: &[u8]) {
     if rc != 0 {
         // A transmit failure is the link's problem to recover from, not this
         // seam's; smoltcp will retransmit. Recorded, not propagated.
+        TX_ERRORS.fetch_add(1, Ordering::Relaxed);
         api::log_debug!("wifi tx dropped a frame: rc={}", rc);
     }
 }
@@ -293,6 +308,33 @@ fn tx_raw(_frame: &[u8]) {}
 /// function with no place to carry a handle — it reaches the queue by name.
 #[cfg(target_os = "none")]
 static RX_QUEUE: RxQueue = RxQueue::new();
+#[cfg(target_os = "none")]
+static TX_ERRORS: AtomicUsize = AtomicUsize::new(0);
+#[cfg(all(target_os = "none", feature = "loss-test"))]
+static DISCARDED: portable_atomic::AtomicBool = portable_atomic::AtomicBool::new(false);
+
+/// Cumulative refused receive frames and unsuccessful MAC transmissions.
+#[cfg(target_os = "none")]
+pub fn drops() -> (usize, usize) {
+    (RX_QUEUE.dropped(), TX_ERRORS.load(Ordering::Relaxed))
+}
+
+// Run only before registering the MAC callback for the first time.
+#[cfg(all(feature = "loss-test", target_os = "none"))]
+fn stress_rx() {
+    static RAN: portable_atomic::AtomicBool = portable_atomic::AtomicBool::new(false);
+    if RAN.swap(true, Ordering::Relaxed) { return; }
+    for round in 0..64 {
+        for seq in 0..RX_SLOTS-1 {
+            assert!(RX_QUEUE.push(&[round, seq as u8]));
+        }
+        assert!(!RX_QUEUE.push(&[0xff]));
+        for seq in 0..RX_SLOTS-1 {
+            assert_eq!(RX_QUEUE.pop_with(|frame| frame == [round, seq as u8]), Some(true));
+        }
+    }
+    api::log_info!("[stress] 64 full rings recovered, drops={}", RX_QUEUE.dropped());
+}
 
 /// The callback the MAC calls for every received frame, on the driver's task.
 ///
@@ -460,6 +502,20 @@ impl core::fmt::Write for BufWriter<'_> {
     }
 }
 
+// A TCP connect or a partial first segment does not prove HTTP success.
+#[cfg(any(test, target_os = "none"))]
+fn status_ready(bytes: &[u8]) -> Result<bool, &'static str> {
+    if bytes.len() < 13 { return Ok(false); }
+    if !(bytes.starts_with(b"HTTP/1.0 ") || bytes.starts_with(b"HTTP/1.1 "))
+        || !bytes[9..12].iter().all(u8::is_ascii_digit)
+        || !matches!(bytes[12], b' ' | b'\r')
+    {
+        return Err("invalid HTTP status");
+    }
+    if &bytes[9..12] != b"200" { return Err("HTTP status not 200"); }
+    Ok(true)
+}
+
 /// Bring the interface up (DHCP), resolve `host` over DNS, open a TCP
 /// connection to `host:port`, send a minimal HTTP request and read the peer's
 /// first bytes. Phase 6.4 of the plan — DNS and TCP end to end.
@@ -522,6 +578,9 @@ fn service(
         mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]
     );
 
+    RX_QUEUE.discard_pending();
+    #[cfg(feature = "loss-test")]
+    stress_rx();
     // SAFETY: `rx_trampoline` matches `wifi_rxcb_t` and the station is
     // associated (the caller's contract).
     if unsafe { esp_wifi_internal_reg_rxcb(IF_STA, rx_trampoline) } != 0 {
@@ -685,32 +744,31 @@ fn service(
                         iface.poll(now(), &mut device, &mut sockets);
                         break;
                     }
-                    let _ = tcp_sock.send_slice(req);
+                    if tcp_sock.send_slice(req) != Ok(req.len()) {
+                        return Err("incomplete HTTP request");
+                    }
                     phase = Phase::Exchanging;
                 }
             }
             Phase::Exchanging => {
                 let tcp_sock = sockets.get_mut::<tcp::Socket>(tcp_h);
                 if tcp_sock.can_recv() {
-                    probe.resp_len = tcp_sock.recv_slice(&mut probe.resp).unwrap_or(0);
-                    tcp_sock.close();
-                    break;
+                    let n = tcp_sock.recv_slice(&mut probe.resp[probe.resp_len..])
+                        .map_err(|_| "HTTP receive")?;
+                    probe.resp_len += n;
+                    if status_ready(&probe.resp[..probe.resp_len])? {
+                        tcp_sock.close();
+                        iface.poll(now(), &mut device, &mut sockets);
+                        break;
+                    }
                 }
-                // The peer closed without sending, but the connection did
-                // establish — that alone is bytes moving both ways.
-                if !tcp_sock.is_active() {
-                    break;
+                if !tcp_sock.may_recv() {
+                    return Err("peer closed before HTTP status");
                 }
             }
         }
 
         if api::timer::now_ms().saturating_sub(start) > timeout_ms {
-            api::log_warn!("[net] frames dropped for a full ring: {}", RX_QUEUE.dropped());
-            // A connection that established still proves the phase, even if the
-            // peer was slow to answer.
-            if probe.connected {
-                break;
-            }
             return Err(match phase {
                 Phase::Dhcp => "timed out before a DHCP lease",
                 Phase::Resolving => "timed out resolving the host",
@@ -719,6 +777,9 @@ fn service(
             });
         }
         api::task::sleep_ms(20);
+    }
+    if !status_ready(&probe.resp[..probe.resp_len])? {
+        return Err("incomplete HTTP status");
     }
     while keep(&probe) {
         if let Some(router) = probe.lease.router {
@@ -775,6 +836,31 @@ fn gateway_request(mac:[u8;6], ip:[u8;4], router:[u8;4])->[u8;42] {
 #[cfg(all(test, not(target_os = "none")))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn partial_and_failed_http_are_not_successes() {
+        let ok = b"HTTP/1.1 200 OK\r\n";
+        for n in 0..13 { assert_eq!(status_ready(&ok[..n]), Ok(false)); }
+        assert_eq!(status_ready(ok), Ok(true));
+        assert_eq!(status_ready(b"HTTP/1.0 200 OK"), Ok(true));
+        for bad in [b"HTTP/1.1 502 ".as_slice(), b"HTTP/1.1 2000", b"bad response!"] {
+            assert!(status_ready(bad).is_err());
+        }
+    }
+
+    #[test]
+    fn stale_frames_do_not_survive_reassociation() {
+        let q = RxQueue::new();
+        for _ in 0..64 {
+            for _ in 1..RX_SLOTS { assert!(q.push(&[1])); }
+            assert!(!q.push(&[2]));
+            q.discard_pending();
+            assert!(q.push(&[3]));
+            assert_eq!(q.pop_with(|b| b[0]), Some(3));
+            assert!(q.pop_with(|_| ()).is_none());
+        }
+        assert_eq!(q.dropped(), 64);
+    }
 
     #[test]
     fn refresh_requests_the_leased_gateway() {

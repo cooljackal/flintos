@@ -65,6 +65,7 @@ soc-esp32s2 = { path = "../../soc/esp32s2", features = ["radio-clock"] }
 
 [features]
 short-lease = []
+loss-test = []
 https = ["dep:embedded-tls", "dep:embedded-io", "dep:p256", "dep:sha2", "dep:rand_core"]
 ble = ["kernel/radio-ble"]
 # **No `blobs` feature, and no build script.** This crate declares the
