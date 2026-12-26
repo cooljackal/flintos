@@ -459,6 +459,7 @@ pub fn obtain_dhcp_lease(timeout_ms: u64) -> Option<Lease> {
     let mut sockets = SocketSet::new(&mut sock_storage[..]);
     let dhcp = sockets.add(dhcpv4::Socket::new());
 
+    crate::station::wait_for_dhcp().ok()?;
     let start = api::timer::now_ms();
     loop {
         let t = now();
@@ -676,8 +677,7 @@ fn service(
         resp_len: 0,
     };
     let mut query: Option<dns::QueryHandle> = None;
-    #[cfg(feature = "dhcp-trace")]
-    trace::before_poll();
+    crate::station::wait_for_dhcp()?;
     let mut start = api::timer::now_ms();
     let mut completed = 0u32;
     let mut secure = _secure;

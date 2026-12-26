@@ -130,11 +130,16 @@ of complete zero-loss health reports separately from HTTPS success.
 
 ## DHCP timing experiment
 
-Use the release `wificonnect` image on either board with
-`EXTRA_FEATURES=soak,dhcp-trace` or `EXTRA_FEATURES=soak,dhcp-delay`.
-Append `,xarxa` to select Xarxa. The delay feature includes tracing and
-holds the first IP poll until at least 25 ms after the station's connected
-event. Both features are off by default. Registration stays ahead of the wait.
+Both station backends and the DHCP-only helper now wait until at least
+25 ms after the connected event before the first DHCP poll. This includes
+setup time. Receive registration precedes the wait, and reconnecting starts
+a fresh interval. Renewals and later requests do not incur another delay.
+
+To trace the default behavior, build the release `wificonnect` image with
+`EXTRA_FEATURES=soak,dhcp-trace`. Append `,xarxa` to select Xarxa.
+Tracing is off by default. The original timing comparison below used
+commit `c251213` with `dhcp-trace` for the baseline and `dhcp-delay` for
+the minimum.
 
 The probe keeps up to 16 DHCP packet events in RAM and prints them after
 the lease or probe error. The `[dh]` summary gives callback registration,

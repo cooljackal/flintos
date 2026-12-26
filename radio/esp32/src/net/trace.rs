@@ -82,8 +82,7 @@ mod target {
     };
     static TRACE: Spinlock<Trace> = Spinlock::new(INIT);
 
-    pub(crate) fn associated() {
-        let at = now_us();
+    pub(crate) fn associated(at: u64) {
         TRACE.with(|t| {
             *t = INIT;
             t.origin = Some(at);
@@ -100,11 +99,6 @@ mod target {
         let Some(start) = TRACE.with(|t| t.origin) else {
             return;
         };
-        if cfg!(feature = "dhcp-delay") {
-            while now_us() - start < 25_000 {
-                api::task::sleep_ms(1);
-            }
-        }
         TRACE.with(|t| t.poll = (now_us() - start) as u32);
     }
     pub(crate) fn packet(at: u64, frame: &[u8], tx: bool, result: i32) {
@@ -141,8 +135,7 @@ mod target {
             return;
         };
         api::log_info!(
-            "[dh] delay={} ready={} poll={} end={} ok={} n={}",
-            cfg!(feature = "dhcp-delay") as u8,
+            "[dh] delay=1 ready={} poll={} end={} ok={} n={}",
             t.ready,
             t.poll,
             end.saturating_sub(start),

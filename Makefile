@@ -663,7 +663,7 @@ endif
 check-features: ## Lint non-default feature combinations for the selected Xtensa board
 ifeq ($(BOARD),board-esp32s2)
 	$(ESP_CARGO) clippy --target $(S2_TARGET) -Z build-std=core,compiler_builtins \
-		-p radio-esp32 --no-default-features --features kernel/$(BOARD),kernel/debug-level-1,https,soak,short-lease,loss-test,xarxa,dhcp-delay \
+		-p radio-esp32 --no-default-features --features kernel/$(BOARD),kernel/debug-level-1,https,soak,short-lease,loss-test,xarxa,dhcp-trace \
 		-- -D warnings
 	@for f in race-test usb-test adc-test,analog-loopback,twai-test,i2s-test rmt-test system-test protection-audit ulp-test ulp-riscv-test serial-test flash-test occupied-nvs-test panic-test; do \
 		echo "== s2-selftest --features $$f"; \

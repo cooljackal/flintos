@@ -198,8 +198,7 @@ mod target {
                 .set_dhcpv4(Some(cfg))
                 .map_err(|_| "DHCP configuration")?;
             let mut secure = cfg!(feature = "https");
-            #[cfg(feature = "dhcp-trace")]
-            super::super::trace::before_poll();
+            crate::station::wait_for_dhcp()?;
             let mut start = now_ms();
             let mut completed = 0u32;
             loop {

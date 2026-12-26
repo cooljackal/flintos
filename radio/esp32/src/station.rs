@@ -246,6 +246,34 @@ pub(crate) fn link_up() -> bool {
     STATE.load(Ordering::Acquire) == ST_CONNECTED
 }
 
+// Measure from the connected event, including any time spent constructing
+// the stack. A new association always starts a fresh interval.
+#[cfg(target_os = "none")]
+static ASSOCIATED_US: kernel::smp::Spinlock<u64> = kernel::smp::Spinlock::new(0);
+
+#[cfg(any(test, target_os = "none"))]
+fn dhcp_wait_us(associated: u64, now: u64) -> u64 {
+    25_000u64.saturating_sub(now.saturating_sub(associated))
+}
+
+/// Defer the first DHCP poll until the station has been up for 25 ms.
+/// Sleeping one tick at a time lets the radio run and bounds abort latency.
+#[cfg(target_os = "none")]
+pub(crate) fn wait_for_dhcp() -> Result<(), &'static str> {
+    loop {
+        if !link_up() {
+            return Err("link lost");
+        }
+        let start = ASSOCIATED_US.with(|t| *t);
+        if dhcp_wait_us(start, api::time::now_us()) == 0 {
+            #[cfg(feature = "dhcp-trace")]
+            crate::net::trace::before_poll();
+            return Ok(());
+        }
+        api::task::sleep_ms(1);
+    }
+}
+
 /// Wait between failed station attempts, capped at 30 seconds. Reset after
 /// an application exchange, so a flapping link cannot defeat the backoff.
 #[derive(Default)]
@@ -309,8 +337,13 @@ fn bridge(base: *const c_char, id: i32, data: *mut core::ffi::c_void, len: usize
         wifi::event::STA_CONNECTED if len >= core::mem::size_of::<StaConnected>() => {
             let e = unsafe { &*(data as *const StaConnected) };
             CHANNEL.store(e.channel, Ordering::SeqCst);
-            #[cfg(all(feature = "dhcp-trace", target_os = "none"))]
-            crate::net::trace::associated();
+            #[cfg(target_os = "none")]
+            {
+                let start = api::time::now_us();
+                ASSOCIATED_US.with(|t| *t = start);
+                #[cfg(feature = "dhcp-trace")]
+                crate::net::trace::associated(start);
+            }
             STATE.store(ST_CONNECTED, Ordering::SeqCst);
             Some(StationEvent::Connected {
                 bssid: e.bssid,
@@ -517,6 +550,17 @@ fn security_from_authmode(mode: u32) -> Security {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dhcp_minimum_counts_setup_once_and_restarts_on_reassociation() {
+        let start = u32::MAX as u64 - 500;
+        assert_eq!(dhcp_wait_us(start, start), 25_000);
+        assert_eq!(dhcp_wait_us(start, start + 6_000), 19_000);
+        assert_eq!(dhcp_wait_us(start, start + 24_999), 1);
+        assert_eq!(dhcp_wait_us(start, start + 25_000), 0);
+        assert_eq!(dhcp_wait_us(start, start + 80_000), 0);
+        assert_eq!(dhcp_wait_us(start + 80_000, start + 80_001), 24_999);
+    }
 
     #[test]
     fn failures_back_off_until_data_moves() {
