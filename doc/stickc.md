@@ -40,13 +40,18 @@ make flash BOARD=board-m5-stickc APP=wificonnect EXTRA_FEATURES=blobs PORT=COM5
 make flash BOARD=board-m5-stickc APP=wificonnect EXTRA_FEATURES=https PORT=COM5
 ```
 
-On the original StickC, DHCP and DNS succeeded and both HTTP and HTTPS
-returned 200. Two HTTPS boots needed two and five retries before joining.
-The first successful responses arrived 31.6 and 43.7 seconds after boot.
-The Wi-Fi task crossed its 80% stack warning threshold. Calibration could
-not be saved on this unit, whose storage already held non-FlintOS data.
-These runs demonstrate connectivity only. The reason for the retries
-is unknown.
+For a forced disconnect after the first HTTPS response, use
+`EXTRA_FEATURES=https,recovery-test`. Expect two leases and two HTTP 200
+responses per boot. The second join reuses the accepted configuration
+and performs a fresh handshake. The app keeps network settings in RAM.
+The firmware image itself still contains the build credentials.
+
+| Check | Original StickC observation |
+|---|---|
+| Calibration | Existing non-FlintOS data blocked writes. After a verified backup and authorized reset of the settings partition, the first boot saved calibration and the next boot loaded it. |
+| Wi-Fi task | Peak use was 2,956 bytes. Increasing the stack from 3,584 to 4,608 bytes brought usage from 82.5% to 64.1%. |
+| Recovery | Configuration took 1,306 ms on a forced rejoin before the fix and 4 ms on each of two final runs. Association itself still took about 2.1 seconds. |
+| Network | HTTP and HTTPS returned 200. Both final HTTPS runs recovered after the requested disconnect. The earlier intermittent association failures did not recur during these runs. Their cause remains unknown. |
 
 ## Microphone
 

@@ -85,6 +85,11 @@ fn run() {
             task::exit();
         }
     };
+    // The probe gets credentials from the build. Never copy them to NVS.
+    if let Err(e) = station.use_ram_storage() {
+        api::log_error!("RAM-only station settings failed: {}", e);
+        task::exit();
+    }
     api::log_info!("station up");
 
     let (Some(ssid), Some(pass)) = (SSID, PASS) else {
@@ -115,6 +120,9 @@ fn run() {
             task::exit();
         }
     };
+    // This probe has one immutable target. Reuse its configuration only
+    // after the driver has accepted a first attempt.
+    let mut configured = false;
     let mut retry = radio_esp32::station::Backoff::default();
     #[cfg(feature = "recovery-test")]
     let mut exercise = true;
@@ -122,8 +130,10 @@ fn run() {
         // Never submit a second connect while an earlier request is pending.
         if station.status().state == StationState::Disconnected {
             let start = api::timer::now_ms();
-            match station.connect(&req) {
+            let join = if configured { station.reconnect() } else { station.connect(&req) };
+            match join {
                 Ok(()) => {
+                    configured = true;
                     let staged = api::timer::now_ms();
                     task::wait_until(|| station.status().state != StationState::Connecting, 20_000);
                     api::log_info!("[health] config_ms={} join_ms={} state={:?}",

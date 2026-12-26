@@ -57,7 +57,7 @@ def check(lines, minutes):
     for line in lines:
         if any(marker in line for marker in (
             "[retry]", "[wifi] DISCONNECTED", "PANIC", "stack overflow",
-            "[health] disconnect_code=", "ERROR ",
+            "[health] disconnect_code=", "ERROR ", "stack high-water > 80% for task wifi",
         )):
             raise ValueError("session interrupted")
         match = re.search(r"\[health\] online rx_drop=(\d+) tx_fail=(\d+) events_lost=(\d+)", line)
@@ -117,6 +117,7 @@ def self_test():
     for bad in (
         good[:-1], good[:2] + good[3:], good[:4] + [report],
         good[:3], good + [first], good + ["[retry]"], good + ["PANIC"],
+        good + ["[FLINT] WARNING: stack high-water > 80% for task wifi"],
         good + [report.replace("rx_drop=0", "rx_drop=1")],
         good + [report.replace("events_lost=0", "events_lost=1")],
         [first, last], [first, sample, report, last.replace("false", "true"), sample],

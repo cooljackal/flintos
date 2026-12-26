@@ -8,18 +8,8 @@
 //! disconnect, status — by translating to the blob's `esp_wifi_*` calls and
 //! translating its events back.
 //!
-//! # What works without a supplicant, and what does not
-//!
-//! Associating to an **open** network needs no key handshake: set the config,
-//! call `esp_wifi_connect`, and the driver posts `STA_CONNECTED`. That path is
-//! complete here.
-//!
-//! **WPA2/WPA3** needs the 4-way handshake, which is not in the blobs — see
-//! [`crate::wifi`]'s `WpaCallbacks`, currently discovery-only stubs. Until the
-//! supplicant is wired into that seam, a WPA2 connect associates and then times
-//! out, surfacing honestly as [`DisconnectReason::FourWayTimeout`]. The config
-//! and the connect are built correctly here regardless; only the handshake is
-//! missing, and it plugs into the existing `wpa_funcs` table.
+//! WPA2 uses the Rust supplicant. Rejoining the configured network
+//! reuses its staged key and starts a new handshake. WPA3 SAE is unsupported.
 //!
 //! # The dangerous struct
 //!
@@ -30,7 +20,7 @@
 //! configures the radio wrong.
 
 use core::ffi::c_char;
-use core::sync::atomic::{AtomicU8, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use hal::wifi::{
     ApInfo, Bssid, ConnectRequest, Credentials, DisconnectReason, EventHandler, ScanRequest,
@@ -234,7 +224,10 @@ fn reason_from_code(code: u8) -> DisconnectReason {
 // dispatch task) can update it without a lock. 0/1/2 = the StationState
 // variants; see `state_from_byte`.
 static STATE: AtomicU8 = AtomicU8::new(0);
-// The last channel and rssi, for `status`. Small enough to be plain atomics.
+// Never retry a configuration inherited from another firmware or rejected
+// while staging a new target.
+static CONFIGURED: AtomicBool = AtomicBool::new(false);
+// The connected event supplies the channel. Query signal strength separately.
 static CHANNEL: AtomicU8 = AtomicU8::new(0);
 
 const ST_DISCONNECTED: u8 = 0;
@@ -381,7 +374,51 @@ pub struct EspStation {
     _private: (),
 }
 
+// The event task can complete the join before the driver call returns.
+// Publish Connecting first, and never roll back an event that already won.
+fn submit_join(state: &AtomicU8, start: impl FnOnce() -> i32) -> WifiResult<()> {
+    state.compare_exchange(ST_DISCONNECTED, ST_CONNECTING, Ordering::SeqCst, Ordering::SeqCst)
+        .map_err(|_| WifiError::Busy)?;
+    let result = backend_result(start());
+    if result.is_err() {
+        let _ = state.compare_exchange(
+            ST_CONNECTING, ST_DISCONNECTED, Ordering::SeqCst, Ordering::SeqCst,
+        );
+    }
+    result
+}
+
 impl EspStation {
+    /// Keep subsequent station configuration, including credentials, in RAM.
+    /// This does not remove data saved by previous firmware. The PHY's
+    /// independent calibration store is unaffected.
+    #[cfg(target_os = "none")]
+    pub fn use_ram_storage(&mut self) -> WifiResult<()> {
+        #[cfg(not(esp32s2))]
+        {
+            // esp_wifi_types.h: WIFI_STORAGE_FLASH = 0, WIFI_STORAGE_RAM = 1.
+            const WIFI_STORAGE_RAM: u32 = 1;
+            unsafe extern "C" {
+                fn esp_wifi_set_storage(storage: u32) -> i32;
+            }
+            // SAFETY: this handle requires an initialized driver.
+            backend_result(unsafe { esp_wifi_set_storage(WIFI_STORAGE_RAM) })?;
+        }
+        // S2 already disables driver NVS in WifiInitConfig.
+        Ok(())
+    }
+
+    /// Retry the last accepted configuration after a disconnect. Use
+    /// Station::connect for the first attempt or any change of network.
+    /// ESP-IDF's station example repeats esp_wifi_connect alone. The
+    /// supplicant retains the staged PMK but rebuilds the handshake per AP.
+    pub fn reconnect(&mut self) -> WifiResult<()> {
+        if !CONFIGURED.load(Ordering::Acquire) {
+            return Err(WifiError::NotReady);
+        }
+        submit_join(&STATE, || unsafe { wifi::esp_wifi_connect() })
+    }
+
     /// Channel and received signal strength (dBm) of the associated AP.
     /// Query only from task context, outside the driver event callback.
     #[cfg(target_os = "none")]
@@ -489,21 +526,19 @@ impl Station for EspStation {
     }
 
     fn connect(&mut self, request: &ConnectRequest) -> WifiResult<()> {
+        if STATE.load(Ordering::SeqCst) != ST_DISCONNECTED {
+            return Err(WifiError::Busy);
+        }
+        CONFIGURED.store(false, Ordering::Release);
         let cfg = StaConfig::from_request(request)?;
-        // Stage the credentials for the supplicant: when the driver calls back
-        // into `sta_connect` it derives the PMK from these. Only a passphrase
-        // needs staging; an open network runs no handshake.
+        // Derive on the application stack only when configuring a network.
         if let Credentials::Passphrase(p) = request.credentials {
             crate::supplicant::stage_credentials(request.ssid.as_bytes(), p);
         }
         let rc = unsafe { wifi::esp_wifi_set_config(IF_STA, &cfg) };
         backend_result(rc)?;
-        STATE.store(ST_CONNECTING, Ordering::SeqCst);
-        let rc = unsafe { wifi::esp_wifi_connect() };
-        if rc != 0 {
-            STATE.store(ST_DISCONNECTED, Ordering::SeqCst);
-        }
-        backend_result(rc)
+        CONFIGURED.store(true, Ordering::Release);
+        self.reconnect()
     }
 
     fn disconnect(&mut self) -> WifiResult<()> {
@@ -564,6 +599,29 @@ fn security_from_authmode(mode: u32) -> Security {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retry_requires_disconnect_and_preserves_early_events() {
+        let state = AtomicU8::new(ST_DISCONNECTED);
+        assert_eq!(submit_join(&state, || 42), Err(WifiError::Backend(42)));
+        assert_eq!(submit_join(&state, || 0), Ok(()));
+        assert_eq!(submit_join(&state, || panic!("duplicate join")), Err(WifiError::Busy));
+        state.store(ST_DISCONNECTED, Ordering::SeqCst);
+        let result = submit_join(&state, || {
+            assert_eq!(state.load(Ordering::SeqCst), ST_CONNECTING);
+            state.store(ST_CONNECTED, Ordering::SeqCst);
+            0
+        });
+        assert_eq!(result, Ok(()));
+        assert_eq!(submit_join(&state, || panic!("already online")), Err(WifiError::Busy));
+        state.store(ST_DISCONNECTED, Ordering::SeqCst);
+        let result = submit_join(&state, || {
+            state.store(ST_CONNECTED, Ordering::SeqCst);
+            42
+        });
+        assert_eq!(result, Err(WifiError::Backend(42)));
+        assert_eq!(state.load(Ordering::SeqCst), ST_CONNECTED);
+    }
 
     #[test]
     fn dhcp_minimum_counts_setup_once_and_restarts_on_reassociation() {
