@@ -35,6 +35,11 @@ require "$tls" 'espflash flash target/xtensa-esp32s2-none-elf/release/wificonnec
 http=$(plan flash BOARD=board-esp32s2 APP=wificonnect EXTRA_FEATURES=blobs)
 require "$http" 'espflash flash target/xtensa-esp32s2-none-elf/debug/wificonnect'
 [[ "$http" != *--release* ]]
+for board in board-esp32s2 board-m5-core2; do
+    soak=$(plan build BOARD="$board" APP=wificonnect EXTRA_FEATURES=soak)
+    require "$soak" '--release'
+    require "$soak" '/release/wificonnect'
+done
 legacy=$(plan build BOARD=board-esp32s2 APP=demo EXTRA_FEATURES=self-test)
 require "$legacy" '-p s2-selftest'
 require "$legacy" 'xtensa-esp32s2-none-elf/debug/s2-selftest'

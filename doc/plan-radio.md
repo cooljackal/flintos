@@ -10,7 +10,10 @@ coming. That position was correct while the cost was unexamined; this document
 is the examined version. The route is viable, the price is known, and the price
 is high.
 
-**Status:** Phases 0–3 are done, and Phase 5 station mode is up through the WPA2-PSK connection (5.1–5.3): the radio scans, associates, and completes a full four-way handshake, verified on hardware against a WPA2/WPA3-transition AP and holding the link for minutes (issue #67, closed). What is left is staying connected — there is no IP stack yet, no keepalive, and no GTK rekey (#74). Phase 4 (BLE, #66) has not started.
+**Current status.** WPA2 station mode, smoltcp networking and pinned HTTPS
+have run on the Core2 and S2-WROVER. See the [reliability tests](wifi-reliability.md)
+for reconnect, DHCP renewal and loss handling. The Core2 also runs a
+separate BLE image. The phase notes below record earlier milestones.
 
 Phase 0's four prerequisites all landed — the DPORT stall (#56), general-purpose
 timers (#25), the DMA engine (#18) and persistent configuration (#32). Phase 1
@@ -1055,7 +1058,7 @@ unrelated.
   `esp_wifi_set_sta_key_internal` after message 4.
 - **New app.** `apps/tests/wificonnect` joins a WPA2 network, with credentials
   supplied from the environment at build.
-- **What is not done (#74).** Staying connected past the AP's inactivity
+- **At the end of Phase 5.3 (#74).** Staying connected past the AP's inactivity
   timeout: there is no DHCP or IP stack yet, no keepalive, and no GTK-rekey
   handling — the supplicant handles the initial four-way only. Nothing above
   the link works: no networking, no sockets, no IP.

@@ -94,7 +94,7 @@ The **M5Stack Core2** runs Wi-Fi and Bluetooth LE in separate firmware images.
 
 | Feature | Verified on Core2 | Current limits |
 |---|---|---|
-| WPA2 station | DHCP, DNS and TCP via smoltcp. A 12-minute run stayed connected. | Joining sometimes timed out. Group-key rotation was tested with a simulated access point. |
+| WPA2 station | DHCP, DNS and TCP via smoltcp. All 16 requests passed in a 15-minute [soak test](doc/wifi-reliability.md). | Earlier joins sometimes timed out. Group-key rotation used a simulated access point. |
 | HTTP and HTTPS | Both returned HTTP 200 from `example.com`. HTTPS uses embedded-tls with TLS 1.3. | The HTTPS probe pins the server’s public key. [Update the pin](doc/plan-radio.md#phase-6--network-stack) when the key changes. |
 | Bluetooth LE | A Windows client discovered `FlintOS`, connected, wrote and read back a byte, then reconnected. | One unpaired connection. Anyone nearby can change the test byte. |
 
@@ -219,6 +219,9 @@ The [Core2 microSD probe](doc/core2-sd.md) passed raw block reads and writes.
 Use a disposable card for the optional write test.
 
 ### Core2 radio tests
+
+[Wi-Fi reliability tests](doc/wifi-reliability.md) cover automatic reconnect,
+lease renewal, dropped packets and repeated HTTP and HTTPS on both Xtensa boards.
 
 Run `make blobs` once to fetch the pinned Espressif libraries. Replace `COM3`
 with your board’s serial port. Each command flashes a separate test.

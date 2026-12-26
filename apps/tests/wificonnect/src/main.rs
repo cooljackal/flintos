@@ -122,6 +122,10 @@ fn run() {
                         return false;
                     }
                 }
+                #[cfg(feature = "soak")]
+                api::log_info!("[bench] free={} largest={}",
+                    kernel::heap::free_bytes(kernel::heap::Caps::Internal),
+                    kernel::heap::largest_free_block(kernel::heap::Caps::Internal));
                 let (rx, tx) = radio_esp32::net::drops();
                 api::log_info!("[health] online rx_drop={} tx_fail={} events_lost={}",
                     rx, tx, radio_esp32::events::dropped());

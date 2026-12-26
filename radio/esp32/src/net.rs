@@ -336,6 +336,16 @@ fn stress_rx() {
     api::log_info!("[stress] 64 full rings recovered, drops={}", RX_QUEUE.dropped());
 }
 
+// The station probe only uses IPv4 and ARP, with no multicast memberships.
+// Preserve broadcasts (including DHCP and ARP) and avoid filling the ring
+// with unrelated multicast traffic while TLS is computing a signature check.
+#[cfg(any(test, target_os = "none"))]
+fn probe_frame(frame: &[u8]) -> bool {
+    frame.len() >= 14
+        && (frame[0] & 1 == 0 || frame[..6] == [0xff; 6])
+        && matches!(&frame[12..14], [8, 0] | [8, 6])
+}
+
 /// The callback the MAC calls for every received frame, on the driver's task.
 ///
 /// The frame lives in a buffer the MAC owns only until this returns, so it is
@@ -351,7 +361,9 @@ unsafe extern "C" fn rx_trampoline(
         // SAFETY: the MAC guarantees `len` valid bytes at `buffer` for the
         // duration of this call; `push` copies them out before returning.
         let frame = core::slice::from_raw_parts(buffer as *const u8, len as usize);
-        RX_QUEUE.push(frame);
+        if probe_frame(frame) {
+            RX_QUEUE.push(frame);
+        }
     }
     // The buffer handle is the MAC's to reclaim. A NULL `eb` means the frame
     // was one the MAC will not take back (already copied on its side), so free
@@ -633,6 +645,7 @@ fn service(
         Resolving,
         Connecting,
         Exchanging,
+        Online,
     }
     let mut phase = Phase::Dhcp;
     let mut probe = Probe {
@@ -643,7 +656,11 @@ fn service(
         resp_len: 0,
     };
     let mut query: Option<dns::QueryHandle> = None;
-    let start = api::timer::now_ms();
+    let mut start = api::timer::now_ms();
+    let mut completed = 0u32;
+    let mut secure = _secure;
+    let mut remote = port;
+    let mut refresh = 0u64;
 
     loop {
         if !crate::station::link_up() {
@@ -719,9 +736,9 @@ fn service(
                         let local = 49152 + (api::time::now_us() as u16 & 0x3fff);
                         let tcp_sock = sockets.get_mut::<tcp::Socket>(tcp_h);
                         tcp_sock
-                            .connect(iface.context(), (IpAddress::Ipv4(v4), port), local)
+                            .connect(iface.context(), (IpAddress::Ipv4(v4), remote), local)
                             .map_err(|_| "the TCP connection would not start")?;
-                        api::log_info!("[net] connecting to port {}", port);
+                        api::log_info!("[net] connecting to port {}", remote);
                         phase = Phase::Connecting;
                     }
                     Err(dns::GetQueryResultError::Pending) => {}
@@ -734,7 +751,7 @@ fn service(
                     probe.connected = true;
                     api::log_info!("[net] TCP connected; sending request");
                     #[cfg(feature = "https")]
-                    if _secure {
+                    if secure {
                         let stream = tls::Stream {
                             iface: &mut iface, device: &mut device, sockets: &mut sockets,
                             handle: tcp_h, deadline: start.saturating_add(timeout_ms),
@@ -742,7 +759,8 @@ fn service(
                         probe.resp_len = tls::get(stream, req, &mut probe.resp)?;
                         sockets.get_mut::<tcp::Socket>(tcp_h).close();
                         iface.poll(now(), &mut device, &mut sockets);
-                        break;
+                        phase = Phase::Online;
+                        continue;
                     }
                     if tcp_sock.send_slice(req) != Ok(req.len()) {
                         return Err("incomplete HTTP request");
@@ -759,12 +777,73 @@ fn service(
                     if status_ready(&probe.resp[..probe.resp_len])? {
                         tcp_sock.close();
                         iface.poll(now(), &mut device, &mut sockets);
-                        break;
+                        phase = Phase::Online;
+                        continue;
                     }
                 }
                 if !tcp_sock.may_recv() {
                     return Err("peer closed before HTTP status");
                 }
+            }
+            Phase::Online => {
+                let current = api::timer::now_ms();
+                if refresh == 0 {
+                    if !status_ready(&probe.resp[..probe.resp_len])? {
+                        return Err("incomplete HTTP status");
+                    }
+                    completed = completed.saturating_add(1);
+                    api::log_info!("[bench] exchange={} tls={} status=200 elapsed_ms={}",
+                        completed, secure, current.saturating_sub(start));
+                }
+                match sockets.get_mut::<dhcpv4::Socket>(dhcp_h).poll() {
+                    Some(dhcpv4::Event::Configured(cfg)) => {
+                        api::log_info!("[health] lease renewed");
+                        iface.update_ip_addrs(|a| {
+                            a.clear();
+                            let _ = a.push(IpCidr::Ipv4(cfg.address));
+                        });
+                        iface.routes_mut().remove_default_ipv4_route();
+                        if let Some(router) = cfg.router {
+                            let _ = iface.routes_mut().add_default_ipv4_route(router);
+                        }
+                        if cfg!(feature = "soak") && probe.lease.dns != cfg.dns_servers.first().map(|d| d.octets()) {
+                            return Err("resolver changed");
+                        }
+                        probe.lease = Lease {
+                            ip: cfg.address.address().octets(),
+                            prefix_len: cfg.address.prefix_len(),
+                            router: cfg.router.map(|r| r.octets()),
+                            dns: cfg.dns_servers.first().map(|d| d.octets()),
+                        };
+                    }
+                    Some(dhcpv4::Event::Deconfigured) => return Err("lease lost"),
+                    None => {}
+                }
+                if current >= refresh {
+                    if !keep(&probe) { return Ok(probe); }
+                    if let Some(router) = probe.lease.router {
+                        tx_raw(&gateway_request(mac, probe.lease.ip, router));
+                    }
+                    refresh = current.saturating_add(30_000);
+                }
+                // Exercise both protocols on the same association and lease.
+                // Only the dedicated pinned test host may alternate ports.
+                if cfg!(feature = "soak") && _secure && current.saturating_sub(start) >= 60_000 {
+                    sockets.get_mut::<tcp::Socket>(tcp_h).abort();
+                    iface.poll(now(), &mut device, &mut sockets);
+                    secure = !secure;
+                    remote = if secure { 443 } else { 80 };
+                    probe.connected = false;
+                    probe.resp_len = 0;
+                    query = Some(sockets.get_mut::<dns::Socket>(dns_h)
+                        .start_query(iface.context(), host, DnsQueryType::A)
+                        .map_err(|_| "the DNS query would not start")?);
+                    phase = Phase::Resolving;
+                    start = current;
+                    refresh = 0;
+                }
+                api::task::sleep_ms(20);
+                continue;
             }
         }
 
@@ -774,48 +853,12 @@ fn service(
                 Phase::Resolving => "timed out resolving the host",
                 Phase::Connecting => "timed out connecting",
                 Phase::Exchanging => "timed out awaiting a reply",
+                Phase::Online => unreachable!(),
             });
         }
         api::task::sleep_ms(20);
     }
-    if !status_ready(&probe.resp[..probe.resp_len])? {
-        return Err("incomplete HTTP status");
-    }
-    while keep(&probe) {
-        if let Some(router) = probe.lease.router {
-            tx_raw(&gateway_request(mac, probe.lease.ip, router));
-        }
-        let last = api::timer::now_ms();
-        while api::timer::now_ms().saturating_sub(last) < 30_000 {
-            if !crate::station::link_up() {
-                return Err("link lost");
-            }
-            iface.poll(now(), &mut device, &mut sockets);
-            match sockets.get_mut::<dhcpv4::Socket>(dhcp_h).poll() {
-                Some(dhcpv4::Event::Configured(cfg)) => {
-                    api::log_info!("[health] lease renewed");
-                    iface.update_ip_addrs(|a| {
-                        a.clear();
-                        let _ = a.push(IpCidr::Ipv4(cfg.address));
-                    });
-                    iface.routes_mut().remove_default_ipv4_route();
-                    if let Some(router) = cfg.router {
-                        let _ = iface.routes_mut().add_default_ipv4_route(router);
-                    }
-                    probe.lease = Lease {
-                        ip: cfg.address.address().octets(),
-                        prefix_len: cfg.address.prefix_len(),
-                        router: cfg.router.map(|r| r.octets()),
-                        dns: cfg.dns_servers.first().map(|d| d.octets()),
-                    };
-                }
-                Some(dhcpv4::Event::Deconfigured) => return Err("lease lost"),
-                None => {}
-            }
-            api::task::sleep_ms(20);
-        }
-    }
-    Ok(probe)
+
 }
 
 /// Refresh the gateway mapping on the local network without depending on
@@ -836,6 +879,24 @@ fn gateway_request(mac:[u8;6], ip:[u8;4], router:[u8;4])->[u8;42] {
 #[cfg(all(test, not(target_os = "none")))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn probe_keeps_unicast_and_broadcast_ipv4_and_arp() {
+        let mut frame = [0u8; 14];
+        for kind in [0, 6] {
+            frame[12..].copy_from_slice(&[8, kind]);
+            for first in [0, 2, 0xff] {
+                frame[..6].fill(first);
+                assert!(probe_frame(&frame));
+            }
+            frame[..6].copy_from_slice(&[1, 0, 0x5e, 0, 0, 1]);
+            assert!(!probe_frame(&frame));
+        }
+        frame[..6].fill(0);
+        frame[12..].copy_from_slice(&[0x86, 0xdd]);
+        assert!(!probe_frame(&frame));
+        assert!(!probe_frame(&frame[..13]));
+    }
 
     #[test]
     fn partial_and_failed_http_are_not_successes() {
