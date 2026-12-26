@@ -23,7 +23,18 @@ s2=$(plan check-features BOARD=board-esp32s2)
 require "$s2" 'clippy --target xtensa-esp32s2-none-elf'
 require "$s2" '-p s2-selftest'
 require "$s2" 'usb-test'
-[[ "$s2" != *radio-* && "$s2" != *',self-test'* ]]
+require "$s2" '-p radio-esp32'
+require "$s2" 'kernel/board-esp32s2,kernel/debug-level-1,https'
+for feature in rmt-test ulp-test ulp-riscv-test; do
+    require "$s2" "$feature"
+done
+[[ "$s2" != *radio-bt* && "$s2" != *radio-ble* && "$s2" != *',self-test'* ]]
+tls=$(plan flash BOARD=board-esp32s2 APP=wificonnect EXTRA_FEATURES=https)
+require "$tls" '--release'
+require "$tls" 'espflash flash target/xtensa-esp32s2-none-elf/release/wificonnect'
+http=$(plan flash BOARD=board-esp32s2 APP=wificonnect EXTRA_FEATURES=blobs)
+require "$http" 'espflash flash target/xtensa-esp32s2-none-elf/debug/wificonnect'
+[[ "$http" != *--release* ]]
 legacy=$(plan build BOARD=board-esp32s2 APP=demo EXTRA_FEATURES=self-test)
 require "$legacy" '-p s2-selftest'
 require "$legacy" 'xtensa-esp32s2-none-elf/debug/s2-selftest'
