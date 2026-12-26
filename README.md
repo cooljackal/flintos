@@ -53,7 +53,7 @@ Ordinary tasks and drivers remain trusted. See the [capability audit](doc/rp2040
 
 The single-core **ESP32-S2 (Xtensa LX7)** passed scheduling, priority inheritance,
 interrupt queue, watchdog, panic recovery, stack, metrics and DMA tests.
-See [S2 hardware checks](doc/esp32s2-acceptance.md) for setup and limits.
+See the [S2 board guide](https://flintos.dev/hardware/board-esp32s2/) and [hardware test results](doc/esp32s2-acceptance.md).
 
 ### Peripherals
 
@@ -68,11 +68,11 @@ See [S2 hardware checks](doc/esp32s2-acceptance.md) for setup and limits.
 | ADC2 and DAC | ✅ Loopback | ✅ [Limited ranges](doc/esp32s2-acceptance.md#loopback-tests) | — |
 | CAN (TWAI) | ✅ Self-reception | ✅ Standard frames, self-reception | — |
 | I²S | ✅ DMA loopback | ✅ DMA loopback | — |
-| ULP coprocessor | ✅ FSM counter and deep-sleep wake (`ulpprobe`) | ⛔ | — |
-| RMT pulse generator | ✅ | ⛔ | — |
+| ULP coprocessor | ✅ FSM counter and deep-sleep wake (`ulpprobe`) | ✅ FSM and RISC-V deep-sleep wake | — |
+| RMT pulse generator | ✅ | ✅ One-shot and loopback | — |
 | Cryptographic hardware RNG | ✅ | 🚧 Activity only | — |
 | On-chip touch pads | 🚧 Raw measurements | ⛔ | — |
-| Wi-Fi | 🚧 [WPA2 station](#esp32-networking) | ⛔ | — |
+| Wi-Fi | 🚧 [WPA2 station](#esp32-networking) | 🚧 [WPA2 station](doc/esp32s2-acceptance.md#wi-fi-station) | — |
 | Bluetooth LE | 🚧 [Advertising and GATT](#esp32-networking) | — | — |
 | Ethernet MAC | ⛔ [#70](https://github.com/cooljackal/flintos/issues/70) | — | — |
 | SD/SDIO controller | ⛔ | — | — |
@@ -83,7 +83,12 @@ See [S2 hardware checks](doc/esp32s2-acceptance.md) for setup and limits.
 
 ### ESP32 networking
 
-The M5Stack Core2 runs Wi-Fi and Bluetooth LE in separate firmware images.
+The **ESP32-S2-WROVER** joined a WPA2 network, obtained a DHCP lease and
+resolved `example.com` with smoltcp. HTTP and HTTPS both returned 200.
+[Run the S2 Wi-Fi tests](doc/esp32s2-acceptance.md#wi-fi-station).
+Radio settings stay in RAM. The HTTPS test uses a release build and a pinned key.
+
+The **M5Stack Core2** runs Wi-Fi and Bluetooth LE in separate firmware images.
 
 | Feature | Verified on Core2 | Current limits |
 |---|---|---|

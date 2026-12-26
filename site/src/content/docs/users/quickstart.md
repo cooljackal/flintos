@@ -23,6 +23,8 @@ espup install
 
 Windows PowerShell: `. $env:USERPROFILE\export-esp.ps1`
 
+→ For the ESP32-S2, use the [LX7 board guide](/hardware/board-esp32s2/).
+
 → On an Arm board (RP2040) instead? [Arm toolchain](/users/other-targets/#toolchain).
 
 ## 2. Flash

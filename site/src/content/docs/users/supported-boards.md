@@ -11,7 +11,8 @@ feature that matches your hardware; `BOARD` has no default.
 | [ESP32-DevKitC / WROOM-32](/hardware/board-esp32-devkitc/) | Xtensa LX6 / ESP32 | `board-esp32-devkitc` | 🟢 verified — the reference board |
 | [M5Stack Atom Matrix](/hardware/board-m5stack-atom/) | Xtensa LX6 / ESP32-PICO | `board-m5-atom-matrix` | 🟢 verified — LED panel, IMU, ADC |
 | [M5Stack Atom Lite](/hardware/board-m5stack-atom/) | Xtensa LX6 / ESP32-PICO | `board-m5-atom-lite` | 🟢 verified — one LED |
-| M5Stack Core2 | Xtensa LX6 / ESP32-D0WDQ6 | `board-m5-core2` | 🟢 verified — power rails, IMU, LCD, touch, and flash, on hardware |
+| [ESP32-S2-WROVER](/hardware/board-esp32s2/) | Xtensa LX7 / ESP32-S2 | `board-esp32s2` | 🟢 Single core, peripheral loopbacks, ULP wake and Wi-Fi |
+| M5Stack Core2 | Xtensa LX6 / ESP32-D0WDQ6 | `board-m5-core2` | 🟢 verified — power rails, IMU, LCD, touch, flash, Wi-Fi and Bluetooth LE |
 | Wio RP2040 Mini | ARMv6-M / RP2040 | `board-wio-rp2040-mini` | 🟢 verified — kernel suite, both cores |
 | Raspberry Pi Pico | ARMv6-M / RP2040 | `board-raspberry-pi-pico` | 🟢 verified — kernel + peripheral suite over SWD |
 | [ESP32-WROVER](/hardware/board-esp32-wrover/) | Xtensa LX6 / ESP32 | `board-esp32-wrover` | 🟡 manifest written, never flashed |
@@ -27,8 +28,9 @@ like broken hardware, so the build refuses to guess.
 
 ## What "verified" covers
 
-- **Xtensa boards** — the full on-target self-test suite (`make test-target`),
-  flash round-trip, and both cores scheduling.
+- **Xtensa LX6** boards cover dual-core scheduling, flash and board peripherals.
+- **Xtensa LX7** runs on a single application core on the S2. See the
+  [S2 tests and limits](/hardware/board-esp32s2/) for optional checks.
 - **RP2040 boards** — the ARMv6-M kernel suite (boot, preemption, context switch,
   critical sections, queues, faults, both cores) **and** the peripheral drivers:
   GPIO, UART, SPI, I²C, ADC and conditioned entropy, DMA, PIO, flash KV, native
@@ -40,9 +42,8 @@ RP2040 boards flash over USB with no debug probe — `make flash` enters BOOTSEL
 automatically (a 1200bps touch) when the board already runs FlintOS with USB
 enabled, or you hold **BOOTSEL** for the first flash.
 
-The 🟡 WROVER row is the honest one: its tests pass but no one has held the
-board. **Flashing a board we haven't is the contribution we want most** — a
-garbled serial dump is a useful result.
+The classic ESP32-WROVER still needs a hardware run. Its board feature
+differs from the verified ESP32-S2-WROVER above.
 
 ## Adding your board
 

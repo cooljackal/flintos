@@ -3,8 +3,7 @@
 # ESP32-S2 hardware checks
 
 The test board was an ESP32-S2-WROVER, revision 0 silicon, 4 MiB flash,
-40 MHz crystal, UART0 at 115200 through a CP210x. The measured CPU clock
-was 80 MHz. PSRAM is unused. The generic board assigns no external bus pins.
+40 MHz crystal, UART0 at 115200 through a CP210x. The default self-test ran at 80 MHz. PSRAM is unused. The generic board assigns no external bus pins.
 
 ```sh
 make build APP=s2-selftest BOARD=board-esp32s2
@@ -30,6 +29,9 @@ pins free. A panic or watchdog test intentionally resets the board.
 | `analog-loopback` | Read both DAC outputs through ADC2 | Leave GPIO17 and GPIO18 open. See [tested ranges](#loopback-tests) |
 | `twai-test` | CAN controller received its own standard frames with 0, 3 and 8 data bytes | Leave GPIO2 open. No external bus or transceiver |
 | `i2s-test` | Two 128-byte stereo patterns matched exactly with both buffer guards intact | Leave GPIO3 open. Internal clocks, no external codec |
+| `rmt-test` | Captured high times of 40, 120 and 200 µs and low gaps of 80 and 60 µs. Completed a 63-pair transmission | Leave GPIO4 open. One-shot mode only |
+| `ulp-test` | FSM counter and deep sleep wake | Reboots once |
+| `ulp-riscv-test` | RV32 counter and deep sleep wake | Reboots once. Takes precedence if both ULP features are selected |
 | `occupied-nvs-test` | Refused an append to existing non-FlintOS settings through a read-only adapter | Requires an occupied default partition with no valid FlintOS entries. Writes and erases trap before reaching flash |
 | `flash-test` | Page crossing, erase, key/value storage across reset | Back up flash first. Requires the default partition layout and a blank final NVS sector at `0xe000`. Leaves a marker for the next boot |
 | `panic-test` | Retained panic record after watchdog recovery | Reflash the default image to exit the reset loop |
@@ -46,11 +48,11 @@ example. PWM uses ten-bit resolution and SPI2 keeps its clock internal.
 
 ## Loopback tests
 
-Leave GPIO1, GPIO2, GPIO3, GPIO17 and GPIO18 unconnected. No jumpers are
+Leave GPIO1, GPIO2, GPIO3, GPIO4, GPIO17 and GPIO18 unconnected. No jumpers are
 needed. Replace COM4 with the S2 serial port and look for `S2 PASS`.
 
 ```sh
-make flash APP=s2-selftest BOARD=board-esp32s2 PORT=COM4 EXTRA_FEATURES=adc-test,analog-loopback,twai-test,i2s-test
+make flash APP=s2-selftest BOARD=board-esp32s2 PORT=COM4 EXTRA_FEATURES=adc-test,analog-loopback,twai-test,i2s-test,rmt-test
 ```
 
 | Pad | DAC codes | Raw ADC2 counts from one run |
@@ -69,3 +71,48 @@ For watchdog checks, build and flash `APP=demo` with either
 `EXTRA_FEATURES=watchdog-test-kernel` or `EXTRA_FEATURES=watchdog-test-idle`.
 The observed reset causes were 7 and 8 respectively. Return to the default
 self-test after each intentional reset test.
+
+## Deep sleep and wake
+
+Run one program at a time. The main processor reboots during each test.
+Keep the serial monitor open through the second boot and look for `S2 PASS`.
+
+```sh
+make flash APP=s2-selftest BOARD=board-esp32s2 PORT=COM4 EXTRA_FEATURES=ulp-test
+make flash APP=s2-selftest BOARD=board-esp32s2 PORT=COM4 EXTRA_FEATURES=ulp-riscv-test
+```
+
+| Low-power processor | Wake flag | Retained count |
+|---|---|---|
+| ULP finite state machine | `0x200` | 3 |
+| ULP RISC-V | `0x800` | 3 |
+
+Each program increments a counter in RTC slow memory, then wakes the main
+CPU after three launches during deep sleep. The test checks the reset cause,
+wake flag and retained count. A backup timer wake fails the test. Sleep
+current was not measured.
+
+## Wi-Fi station
+
+Use a 2.4 GHz WPA2-Personal network. Set `FLINT_WIFI_SSID` and
+`FLINT_WIFI_PASS` in your shell or in the ignored `.env` file at the
+repository root. The build embeds both values in the firmware. Keep the
+image private and flash the default self-test when finished.
+
+```sh
+make blobs
+make flash APP=wifiscan BOARD=board-esp32s2 PORT=COM4 EXTRA_FEATURES=blobs
+make flash APP=wificonnect BOARD=board-esp32s2 PORT=COM4 EXTRA_FEATURES=blobs
+make flash APP=wificonnect BOARD=board-esp32s2 PORT=COM4 EXTRA_FEATURES=https
+```
+
+Each flash command loads a separate image. Exit the serial monitor between runs.
+Scanning needs no credentials. The station uses RAM for settings and
+recalibrates the radio at boot. The Wi-Fi images use a 160 MHz CPU clock
+with the peripheral bus at 80 MHz.
+
+On the S2-WROVER, smoltcp obtained a DHCP lease, resolved `example.com`
+and opened TCP connections. HTTP and HTTPS both returned `200 OK`.
+The HTTPS command selects a release build because the debug build lost
+the connection during TLS. The embedded-tls probe authenticates that host
+using a pinned public key. It has no general certificate trust store.

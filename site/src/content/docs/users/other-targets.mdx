@@ -21,7 +21,7 @@ espup install
 . $HOME/export-esp.sh          # PowerShell: . $env:USERPROFILE\export-esp.ps1
 ```
 
-Boards: ESP32-DevKitC, ESP32-WROVER, M5Stack Atom Matrix, M5Stack Atom Lite, M5Stack Core2.
+Boards: ESP32-DevKitC, ESP32-WROVER, [ESP32-S2-WROVER](/hardware/board-esp32s2/), M5Stack Atom Matrix, M5Stack Atom Lite, M5Stack Core2.
 
 ### Arm Cortex-M0+ — RP2040 boards
 
@@ -47,7 +47,8 @@ image for the RP2040.
 ```bash
 make apps                                        # list the example apps
 make flash APP=demo BOARD=board-esp32-devkitc    # ESP32-DevKitC (reference)
-make flash APP=demo BOARD=board-esp32-wrover     # ESP32-WROVER
+make flash APP=demo BOARD=board-esp32-wrover     # ESP32-WROVER (LX6)
+make flash APP=s2-selftest BOARD=board-esp32s2   # ESP32-S2-WROVER (LX7)
 make flash APP=demo BOARD=board-m5-atom-matrix   # M5Stack Atom Matrix
 make flash APP=demo BOARD=board-m5-atom-lite     # M5Stack Atom Lite
 make flash APP=demo BOARD=board-m5-core2         # M5Stack Core2

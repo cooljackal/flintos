@@ -81,6 +81,7 @@ export default defineConfig({
 						{ label: 'Xtensa LX6', slug: 'hardware/arch-xtensa-lx6' },
 						{ label: 'ESP32 (SoC)', slug: 'hardware/soc-esp32' },
 						{ label: 'ESP32-DevKitC', slug: 'hardware/board-esp32-devkitc' },
+						{ label: 'ESP32-S2-WROVER (LX7)', slug: 'hardware/board-esp32s2' },
 						{ label: 'ESP32-WROVER', slug: 'hardware/board-esp32-wrover' },
 						{ label: 'M5Stack Atom', slug: 'hardware/board-m5stack-atom' },
 					],

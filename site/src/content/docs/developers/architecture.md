@@ -31,7 +31,7 @@ Three things that vary independently, so three tiers.
 
 | Tier | Owns | Example |
 |---|---|---|
-| `arch/xtensa` | **CPU core** — traps, context switch, tick, register model | [Xtensa LX6](/hardware/arch-xtensa-lx6/) |
+| `arch/xtensa` | **CPU core** — traps, context switch, tick, register model | [Xtensa LX6](/hardware/arch-xtensa-lx6/) and [LX7](/hardware/board-esp32s2/) |
 | `soc/esp32` | **Chip infrastructure** — address map, IRQ crossbar, pin mux, clock gating | [ESP32](/hardware/soc-esp32/) |
 | `board/` | **PCB** — which pin is wired to what, and what is on it | [Atom](/hardware/board-m5stack-atom/) |
 
