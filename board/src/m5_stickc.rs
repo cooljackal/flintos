@@ -33,8 +33,31 @@ const INTERNAL_I2C_PORT: I2cPort = I2cPort {
     },
 };
 
+// ST7735S is write-only. GPIO38 is an unconnected input for the
+// full-duplex controller. No external HAT or Grove signal is driven.
+const SPI: SpiConfig = SpiConfig {
+    mosi: 15,
+    miso: 38,
+    sck: 13,
+    max_speed: BusSpeed::MHz(10),
+    mode: SpiMode::Mode0,
+};
+const RESET: u8 = 18;
+pub fn panel_reset(asserted: bool) -> BusResult<()> {
+    let gpio = Esp32Gpio::instance();
+    gpio.write(
+        RESET,
+        if asserted {
+            PinLevel::Low
+        } else {
+            PinLevel::High
+        },
+    )?;
+    gpio.set_mode(RESET, PinMode::Output)
+}
+
 /// Physical bus drivers to instantiate at boot: the console UART and the
-/// internal I2C bus the PMIC lives on.
+/// internal I2C bus plus the SPI display port.
 pub const TARGET_BUSES: &[BusMapping] = &[
     BusMapping {
         name: "uart0",
@@ -57,6 +80,15 @@ pub const TARGET_BUSES: &[BusMapping] = &[
         dma_capable: false,
         dma_pool_bytes: 0,
         config: BusConfig::i2c(INTERNAL_I2C_SDA, INTERNAL_I2C_SCL, BusSpeed::Fast400k),
+    },
+    BusMapping {
+        name: "spi3",
+        kind: BusKind::Spi,
+        base_addr: addr::SPI3_BASE,
+        irq: addr::IRQ_SPI3,
+        dma_capable: true,
+        dma_pool_bytes: 8192,
+        config: BusConfig::spi_mode0(SPI.mosi, SPI.miso, SPI.sck, SPI.max_speed),
     },
 ];
 pub const IMU_I2C_ADDR: u8 = 0x68;
@@ -105,7 +137,15 @@ pub const BOARD: crate::Board = crate::Board {
         rails: &[],
     }),
     touch: None,
-    display: None,
+    display: Some(crate::DisplayAttachment {
+        panel: crate::Panel::St7735s,
+        port: soc_esp32::SpiPort {
+            ctrl: soc_esp32::SpiCtrl::Spi3,
+            cfg: SPI,
+        },
+        dc: 23,
+        cs: 5,
+    }),
     rgb_led: None,
     grove: Some(crate::GrovePort { sda: 32, scl: 33 }),
     selftest: crate::SelftestPads {
@@ -120,9 +160,64 @@ pub const BOARD: crate::Board = crate::Board {
     console: crate::ESP32_CONSOLE,
 };
 
+// GPIO10 is the active-low LED on the embedded-flash PICO-D4 StickC.
+// This is not a general-purpose output on modules with external flash.
+const LED: u8 = 10;
+const A: u8 = 37;
+const B: u8 = 39;
+use esp32_gpio::{Esp32Gpio, PinLevel, PinMode};
+
+pub fn setup_controls() -> BusResult<()> {
+    let gpio = Esp32Gpio::instance();
+    gpio.set_mode(A, PinMode::Input)?;
+    gpio.set_mode(B, PinMode::Input)?;
+    gpio.write(LED, PinLevel::High)?;
+    gpio.set_mode(LED, PinMode::Output)
+}
+
+fn led_level(on: bool) -> PinLevel {
+    if on {
+        PinLevel::Low
+    } else {
+        PinLevel::High
+    }
+}
+
+pub fn red_led(on: bool) -> BusResult<()> {
+    Esp32Gpio::instance().write(LED, led_level(on))
+}
+
+/// Front button, side button, LED pad, all active low. This reads the
+/// physical input registers even for the LED output.
+pub fn controls() -> BusResult<(bool, bool, bool)> {
+    let gpio = Esp32Gpio::instance();
+    Ok((
+        gpio.read(A)? == PinLevel::Low,
+        gpio.read(B)? == PinLevel::Low,
+        gpio.read(LED)? == PinLevel::Low,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stickc_uses_the_small_display_and_dedicated_reset() {
+        let lcd = BOARD.display.unwrap();
+        assert_eq!(lcd.panel, crate::Panel::St7735s);
+        assert_eq!(
+            (lcd.port.cfg.mosi, lcd.port.cfg.sck, lcd.dc, lcd.cs, RESET),
+            (15, 13, 23, 5, 18)
+        );
+    }
+
+    #[test]
+    fn controls_are_active_low_on_the_stickc_pads() {
+        assert_eq!((LED, A, B), (10, 37, 39));
+        assert_eq!(led_level(true), PinLevel::Low);
+        assert_eq!(led_level(false), PinLevel::High);
+    }
+
     #[test]
     fn onboard_devices_share_i2c_without_switching_power_rails() {
         let pmic = BOARD.pmic.unwrap();

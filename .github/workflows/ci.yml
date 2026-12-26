@@ -296,6 +296,7 @@ jobs:
             case "$name" in
               blink|imu|pwm) board=board-m5-atom-matrix ;;
               backlight|lcd|touch|feedback|speaker|battery|rtc|sdprobe) board=board-m5-core2 ;;
+              stickprobe) board=board-m5-stickc ;;
               s2-selftest) board=board-esp32s2 ;;
               arm-selftest)  board=board-wio-rp2040-mini ;;
               usb-selftest)  board=board-raspberry-pi-pico ;;

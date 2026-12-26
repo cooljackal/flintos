@@ -345,6 +345,11 @@ pub struct PmicAttachment {
     pub rails: &'static [RailSetup],
 }
 
+/// Identify the panel protocol before issuing controller-specific commands.
+#[cfg(feature = "esp32-drivers")]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Panel { Ili9342c, St7735s }
+
 /// An SPI display panel wired onto the board: the SPI port it is driven over and
 /// the two GPIOs — data/command and chip-select — the transport toggles. The
 /// panel's own reset (an AXP192 GPIO on the Core2) is the driver's `init`
@@ -352,6 +357,7 @@ pub struct PmicAttachment {
 #[cfg(feature = "esp32-drivers")]
 #[derive(Copy, Clone, Debug)]
 pub struct DisplayAttachment {
+    pub panel: Panel,
     pub port: soc_esp32::SpiPort,
     pub dc: u8,
     pub cs: u8,

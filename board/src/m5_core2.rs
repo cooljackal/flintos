@@ -259,7 +259,7 @@ pub const BOARD: crate::Board = crate::Board {
         rails: PMIC_RAILS,
     }),
     touch: Some(crate::I2cAttachment { port: INTERNAL_I2C_PORT, addr: TOUCH_I2C_ADDR }),
-    display: Some(crate::DisplayAttachment { port: LCD_PORT, dc: LCD_DC_GPIO, cs: LCD_CS_GPIO }),
+    display: Some(crate::DisplayAttachment { panel: crate::Panel::Ili9342c, port: LCD_PORT, dc: LCD_DC_GPIO, cs: LCD_CS_GPIO }),
     rgb_led: None,
     grove: None,
     selftest: crate::SelftestPads {

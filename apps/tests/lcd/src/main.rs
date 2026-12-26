@@ -34,8 +34,8 @@ use ili9342c::{color, Config, Ili9342c};
 use kernel::board::active as manifest;
 
 const _: () = assert!(
-    manifest::BOARD.display.is_some(),
-    "`lcd` drives an SPI display, and only the M5Stack Core2 declares one.\n\n\
+    matches!(manifest::BOARD.display, Some(board::DisplayAttachment { panel: board::Panel::Ili9342c, .. })),
+    "`lcd` drives the ILI9342C, and only the M5Stack Core2 declares one.\n\n\
      \tmake flash APP=lcd BOARD=board-m5-core2\n"
 );
 

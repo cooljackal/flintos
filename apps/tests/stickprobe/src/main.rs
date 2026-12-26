@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Exercise the StickC LED and buttons without driving the external ports.
+#![no_std]
+#![no_main]
+use api::prelude::*;
+use board::active::{controls, red_led, setup_controls};
+
+kernel::flint_app!(main, abi = 2);
+
+fn main() {
+    Task::new("stickprobe", run)
+        .stack(8192)
+        .spawn()
+        .expect("spawn");
+}
+
+fn run() {
+    let ctrl = board::active::rtc_bus().expect("RTC bus");
+    let rtc = ctrl.device(0x51);
+    let bus = api::bus::BusHandle::from(&rtc);
+    for _ in 0..3 {
+        match bus.read_reg(2) {
+            Ok(v) => api::log_info!(
+                "RTC seconds BCD={:02x} low_voltage={}",
+                v & 0x7f,
+                v & 0x80 != 0
+            ),
+            Err(e) => api::log_error!("RTC read {:?}", e),
+        }
+        sleep_ms(1000);
+    }
+    panel();
+    setup_controls().expect("StickC GPIO");
+    for _ in 0..3 {
+        for on in [true, false] {
+            red_led(on).expect("LED drive");
+            sleep_ms(250);
+            if controls().expect("read GPIO").2 != on {
+                red_led(false).expect("LED off");
+                api::log_error!("LED pad readback failed");
+                return;
+            }
+        }
+    }
+    api::log_info!("LED pad passed 3 cycles; press front A or side B");
+    let mut last = None;
+    loop {
+        let (a, b, _) = controls().expect("buttons");
+        sleep_ms(20);
+        let (a2, b2, _) = controls().expect("buttons");
+        if (a, b) == (a2, b2) && last != Some((a, b)) {
+            red_led(a || b).expect("LED");
+            api::log_info!("buttons pressed A={} B={}", a, b);
+            last = Some((a, b));
+        }
+    }
+}
+
+fn panel() {
+    use api::display::DisplayInterface;
+    use board::axp192::{self, Axp192, Rail};
+    let ctrl = board::pmic_bus().expect("PMIC bus");
+    let dev = ctrl.device(axp192::ADDR);
+    let pmic = Axp192::new(&dev);
+    // M5StickC AXP192.cpp sets both LDOs to 3 V. Only the probe powers
+    // the panel. Never write the whole enable register or touch DCDC1.
+    for rail in [Rail::Ldo3, Rail::Ldo2] {
+        if pmic.set_rail_millivolts(rail, 3000).is_err()
+            || pmic.set_rail_enabled(rail, true).is_err()
+        {
+            api::log_error!("panel rail failed");
+            return;
+        }
+    }
+    let mut lcd = board::display_interface().expect("SPI display");
+    board::active::panel_reset(true).expect("reset low");
+    sleep_ms(20);
+    board::active::panel_reset(false).expect("reset high");
+    sleep_ms(150);
+    lcd.start().expect("select");
+    let result = bars(&mut lcd);
+    let deselect = lcd.end();
+    match result.and(deselect) {
+        Ok(()) => api::log_info!("ST7735S sent 80x160 RGB565 bars"),
+        Err(e) => api::log_error!("panel write {:?}", e),
+    }
+}
+
+// Original StickC portrait offsets, BGR and inversion from M5Stack's
+// ST7735_Rotation.h and ST7735_Init.h (GREENTAB160x80). Short FIFO writes
+// need no DMA interrupt. The one-pixel frame makes cropping easy to see.
+fn bars(
+    lcd: &mut impl api::display::DisplayInterface,
+) -> core::result::Result<(), api::display::DisplayError> {
+    lcd.command(0x11)?;
+    sleep_ms(150);
+    lcd.command(0x3a)?;
+    lcd.data(&[5])?;
+    lcd.command(0x36)?;
+    lcd.data(&[0xcc])?;
+    lcd.command(0x21)?;
+    lcd.command(0x13)?;
+    sleep_ms(10);
+    lcd.command(0x2a)?;
+    lcd.data(&[0, 26, 0, 105])?;
+    lcd.command(0x2b)?;
+    lcd.data(&[0, 1, 0, 160])?;
+    lcd.command(0x2c)?;
+    let mut row = [0u8; 160];
+    for y in 0..160 {
+        for (x, px) in row.chunks_exact_mut(2).enumerate() {
+            let color: u16 = if x == 0 || x == 79 || y == 0 || y == 159 {
+                0xffff
+            } else {
+                [0xf800, 0x07e0, 0x001f, 0xffe0][y / 40]
+            };
+            px.copy_from_slice(&color.to_be_bytes());
+        }
+        lcd.data(&row)?;
+    }
+    lcd.command(0x29)?;
+    Ok(())
+}
