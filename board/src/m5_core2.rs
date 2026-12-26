@@ -83,6 +83,31 @@ const LCD_PORT: SpiPort = SpiPort {
     },
 };
 
+/// The microSD slot shares SPI3 with the LCD. M5Stack Core2 pin map:
+/// https://docs.m5stack.com/en/core/Core2 (LCD Screen & TF Card).
+pub const SD_CS_GPIO: u8 = 4;
+
+/// Reserve SPI3 exclusively for the card until reboot. Opening the display
+/// first makes this return Busy before changing either chip select.
+pub fn sd_slot() -> hal::Result<(esp32_spi::Esp32Spi, impl FnMut(bool) -> BusResult<()>)> {
+    use esp32_gpio::{Esp32Gpio, PinLevel, PinMode};
+
+    let mut port = LCD_PORT;
+    port.cfg.max_speed = BusSpeed::KHz(400);
+    let spi = esp32_spi::Esp32Spi::open(&port)?;
+    // Short commands and polling alternate with full blocks. Stay in FIFO
+    // mode for all of them, including buffers outside DMA-reachable RAM.
+    spi.set_dma(false);
+    let gpio = Esp32Gpio::instance();
+    for pin in [LCD_CS_GPIO, SD_CS_GPIO] {
+        gpio.write(pin, PinLevel::High)?;
+        gpio.set_mode(pin, PinMode::Output)?;
+    }
+    Ok((spi, move |selected| {
+        gpio.write(SD_CS_GPIO, if selected { PinLevel::Low } else { PinLevel::High })
+    }))
+}
+
 /// The Core2's internal I2C bus: SDA GPIO21, SCL GPIO22. Shared by the AXP192
 /// PMIC (0x34), the MPU6886 IMU (0x68) and the FT6336U touch (0x38). Fast-mode
 /// 400 kHz. The PMIC and (later, #136) the IMU must both go through one

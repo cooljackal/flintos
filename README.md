@@ -210,9 +210,13 @@ make flash APP=feedback BOARD=board-m5-core2        # Three buzzes, then blink
 make flash APP=speaker BOARD=board-m5-core2         # Two tones, tap power to replay
 make flash APP=battery BOARD=board-m5-core2         # Report Core2 battery and button events
 make flash APP=rtc BOARD=board-m5-core2             # Read the Core2 clock
+make flash APP=sdprobe BOARD=board-m5-core2         # Compare microSD reads (read-only by default)
 ```
 
 Logging defaults to `DEBUG=debug-level-1`. Use `DEBUG=debug-level-0` to compile it out.
+
+The [Core2 microSD probe](doc/core2-sd.md) passed raw block reads and writes.
+Use a disposable card for the optional write test.
 
 ### Core2 radio tests
 

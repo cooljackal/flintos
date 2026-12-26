@@ -107,6 +107,7 @@ members = [
     "drivers/logical/max31855",
     "drivers/logical/mpu6886",
     "drivers/logical/pms5003",
+    "drivers/logical/sd-spi",
     "drivers/logical/ssd1306",
     "drivers/logical/tfmini-s",
     "drivers/logical/ws2812",
