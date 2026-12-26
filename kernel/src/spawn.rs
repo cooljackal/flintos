@@ -51,7 +51,7 @@ static mut STACK_ALLOC_OFFSET: u32 = 0;
 
 /// Atomically reserve two aligned private regions from the stack pool. Caller
 /// holds the scheduler lock; an exhausted/invalid request consumes no memory.
-#[cfg(all(feature = "task-isolation", target_os = "none"))]
+#[cfg(all(feature = "task-isolation", feature = "soc-rp2040", target_os = "none"))]
 pub(crate) fn allocate_private(stack: u32, data: u32) -> Option<(u32, u32)> {
     let start = core::ptr::addr_of!(_task_stack_start) as u32;
     let end = core::ptr::addr_of!(_task_stack_end) as u32;

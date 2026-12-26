@@ -32,4 +32,5 @@ default = ["kernel/debug-level-1"]
 # script and reads CARGO_FEATURE_RADIO_BT to size the DRAM map. Turn a mode on
 # with `--features kernel/radio-ble,radio-bt`.
 radio-bt = []
+protection-audit = []
 

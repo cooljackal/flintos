@@ -26,13 +26,13 @@ Drivers are still evolving and the API can change.
 
 ### Architectures
 
-| Architecture | Chip | FlintOS support |
-|---|---|---|
-| Arm Cortex-M0+ | RP2040 | Dual-core tested |
-| Xtensa LX6 | ESP32 | Dual-core tested |
-| Xtensa LX7 | ESP32-S2 | [Single-core tested](doc/esp32s2-acceptance.md) |
-| Xtensa LX7 | ESP32-S3 | Planned |
-| RISC-V | ESP32-C3, ESP32-C6 | Planned |
+| Architecture | Chip | FlintOS support | Isolated tasks |
+|---|---|---|---|
+| Arm Cortex-M0+ | RP2040 | Dual-core tested | [Opt-in, Pico tested](doc/rp2040-isolation-acceptance.md) |
+| Xtensa LX6 | ESP32 | Dual-core tested | [Unavailable](doc/xtensa-isolation.md#esp32-core2) |
+| Xtensa LX7 | ESP32-S2 | [Single-core tested](doc/esp32s2-acceptance.md) | [Unavailable](doc/xtensa-isolation.md#esp32-s2-wrover) |
+| Xtensa LX7 | ESP32-S3 | Planned | — |
+| RISC-V | ESP32-C3, ESP32-C6 | Planned | — |
 
 ### Kernel
 

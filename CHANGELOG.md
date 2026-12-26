@@ -199,6 +199,11 @@ A kernel that provides a different one refuses to build and points here.
 
 ### Breaking
 
+- **Xtensa isolation** (#139). Removed the inert `arch_xtensa::mpu::Esp32Mpu`
+  implementation. Its methods accepted configuration without applying it.
+  Remove calls to those hooks. Keep Xtensa tasks trusted or use the RP2040
+  isolation backend if your application requires private task memory.
+
 - [Migration guide](https://flintos.dev/users/upgrading/#reserved-flash)
   **RP2040 images reserve the last 16 KiB of their 2 MiB flash for NVS** (#171).
   Keep firmware/custom partitions out of offsets `0x1fc000..0x200000` and follow

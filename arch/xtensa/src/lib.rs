@@ -6,7 +6,6 @@
 //! - Exception vectors and context save/restore assembly
 //! - Boot startup (BSS init, data copy, watchdog disable)
 //! - Tick source (`XtensaTick`) via CCOUNT/CCOMPARE0
-//! - MPU manager (`Esp32Mpu`) — Phase 2 stub
 //! - Register-level accessors (`registers`)
 
 #![no_std]
@@ -23,7 +22,6 @@
 pub mod appcpu;
 pub mod context;
 pub mod critical_section;
-pub mod mpu;
 pub mod registers;
 pub mod smp;
 pub mod tick;

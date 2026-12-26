@@ -156,7 +156,43 @@ fn record(which: usize) {
     SEEN.with(|s| s[which][core] += 1);
 }
 
+// ESP32 TRM chapters 4 and 13. The PID controller is local to each
+// CPU. Observe the interrupt mask, level-1 vector and internal SRAM MMUs
+// without arming PID switching or disturbing the live page tables.
+#[cfg(feature = "protection-audit")]
+fn protection_sample() -> [u32; 5] {
+    const PID: *const u32 = 0x3ff1_f000 as *const u32;
+    let dport = soc_esp32::addr::DPORT_BASE;
+    // SAFETY: read-only samples of the current CPU's vector base, PID
+    // configuration and DPORT page modes. Use the dual-core DPORT workaround.
+    unsafe {
+        [
+            arch_xtensa::registers::read_vecbase() + 0x340,
+            PID.add(1).read_volatile(),
+            PID.read_volatile() & 0xfe,
+            soc_esp32::dport::read(dport + 0x80) & 7,
+            soc_esp32::dport::read(dport + 0x84) & 7,
+        ]
+    }
+}
+
+#[cfg(feature = "protection-audit")]
+fn audit(core: usize) {
+    let before = protection_sample();
+    for _ in 0..16 {
+        sleep_ms(7);
+        assert_eq!(kernel::smp::current_core().0 as usize, core);
+        assert_eq!(protection_sample(), before);
+    }
+    AUDIT.with(|reports| reports[core] = Some(before));
+}
+
+#[cfg(feature = "protection-audit")]
+static AUDIT: Spinlock<[Option<[u32; 5]>; 2]> = Spinlock::new([None; 2]);
+
 fn pinned_0() {
+    #[cfg(feature = "protection-audit")]
+    audit(0);
     loop {
         record(PINNED_0);
         sleep_ms(7);
@@ -164,6 +200,8 @@ fn pinned_0() {
 }
 
 fn pinned_1() {
+    #[cfg(feature = "protection-audit")]
+    audit(1);
     loop {
         record(PINNED_1);
         sleep_ms(7);
@@ -181,6 +219,12 @@ fn floating() {
 fn report() {
     sleep_ms(300);
     log_info!("second core up: {}", SECOND_CORE_UP.load(Ordering::SeqCst) == 1);
+
+    #[cfg(feature = "protection-audit")]
+    for (core, sample) in AUDIT.with(|reports| *reports).into_iter().enumerate() {
+        let [vector, pid_vector, mask, immu, dmmu] = sample.expect("missing pinned PID sample");
+        log_info!("LX6 core {core} L1 {vector:#x} PID {pid_vector:#x} mask {mask:#x} IMMU {immu} DMMU {dmmu}");
+    }
 
     for round in 1..=6u32 {
         sleep_ms(1000);

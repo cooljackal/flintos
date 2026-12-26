@@ -89,7 +89,7 @@ pub enum TaskState {
 /// Per-task control block.
 #[repr(C)]
 pub struct TaskControlBlock {
-    #[cfg(feature = "task-isolation")]
+    #[cfg(all(feature = "task-isolation", feature = "soc-rp2040"))]
     pub isolation: Option<hal::isolation::TaskMemory>,
     pub id: u32,
     pub name: &'static str,
@@ -126,7 +126,7 @@ pub struct TaskControlBlock {
 impl TaskControlBlock {
     const fn zeroed() -> Self {
         Self {
-            #[cfg(feature = "task-isolation")]
+            #[cfg(all(feature = "task-isolation", feature = "soc-rp2040"))]
             isolation: None,
             id: u32::MAX,
             name: "",

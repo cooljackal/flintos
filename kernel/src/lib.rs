@@ -96,13 +96,19 @@ pub mod scheduler;
 pub mod selftest;
 pub mod smp;
 
-#[cfg(feature = "task-isolation")]
+// Only the RP2040 has a verified task switch and fault path. Do not even
+// compile the ARM implementation when rejecting an unsupported target.
+#[cfg(all(feature = "task-isolation", feature = "arch-armv6m", feature = "soc-rp2040"))]
 pub mod isolation;
 pub mod spawn;
-#[cfg(all(feature = "task-isolation", not(feature = "arch-armv6m")))]
-compile_error!(
-    "task-isolation is not implemented for this architecture; refusing unprotected execution"
-);
+#[cfg(all(feature = "task-isolation", feature = "soc-esp32"))]
+compile_error!("task-isolation unavailable on ESP32: no verified PID context switch and fault path");
+#[cfg(all(feature = "task-isolation", feature = "soc-esp32s2"))]
+compile_error!("task-isolation unavailable on ESP32-S2: bus permissions are shared by all tasks");
+#[cfg(all(feature = "task-isolation", not(any(
+    feature = "soc-rp2040", feature = "soc-esp32", feature = "soc-esp32s2"
+))))]
+compile_error!("task-isolation requires a verified hardware backend");
 pub mod startup;
 pub mod syscall;
 #[cfg(test)]

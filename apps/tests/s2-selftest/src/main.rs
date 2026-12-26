@@ -71,7 +71,28 @@ fn main() {
 
 // Raw mutex key only. No protected Rust value is left half-updated.
 static EXIT_KEY: u8 = 0;
+// ESP32-S2 TRM chapter 14 and ESP-IDF sensitive_reg.h. SRAM blocks
+// starting at 0x3ffb8000 share one split, covering kernel data and all
+// task stacks in esp32s2.ld. Never change permissions or set a lock here.
+#[cfg(feature = "protection-audit")]
+fn protection_sample() -> [u32; 3] {
+    const PMS: *const u32 = 0x3f4c_1000 as *const u32;
+    // SAFETY: read only the IRAM0 and DRAM0 lock bits and DRAM0 SRAM policy.
+    unsafe {
+        [
+            PMS.add(0x10 / 4).read_volatile() & 1,
+            PMS.add(0x28 / 4).read_volatile() & 1,
+            PMS.add(0x2c / 4).read_volatile(),
+        ]
+    }
+}
+
+#[cfg(feature = "protection-audit")]
+static WAITER_POLICY: AtomicU32 = AtomicU32::new(0);
+
 fn waiter() {
+    #[cfg(feature = "protection-audit")]
+    WAITER_POLICY.store(protection_sample()[2], Ordering::Release);
     *lock(&LOCK) += 1;
     assert!(kernel::mutex::lock(core::ptr::addr_of!(EXIT_KEY) as usize));
     DONE.store(1, Ordering::Release);
@@ -89,6 +110,8 @@ fn windows(n: u32) -> u32 {
 
 fn run() {
     assert_eq!(kernel::smp::cores(), 1);
+    #[cfg(feature = "protection-audit")]
+    let policy = protection_sample();
     let a = api::CsCell::new(1);
     let b = api::CsCell::new(2);
     a.with(|x| b.with(|y| *x += *y));
@@ -604,6 +627,13 @@ fn run() {
             assert!(elapsed.abs_diff(ticks * 1000) <= 1500);
             assert!((49..=52).contains(&ticks));
         }
+    }
+    #[cfg(feature = "protection-audit")]
+    {
+        assert_eq!(WAITER_POLICY.load(Ordering::Acquire), policy[2]);
+        assert_eq!(protection_sample(), policy);
+        let [iram_lock, dram_lock, dram] = policy;
+        log_info!("LX7 IRAM lock {iram_lock} DRAM lock {dram_lock} DRAM policy {dram:#x}");
     }
     log_info!("S2 PASS");
     #[cfg(feature = "usb-test")]

@@ -241,8 +241,9 @@ _vector_table_end:
 // ─────────────────────────────────────────────────────────────────────────
 //  Trap entry — exceptions and level-1 interrupts
 //
-//  Builds a 96-byte frame matching RawTrapFrame on the interrupted stack,
-//  saves the live window, calls the Rust handler, then restores and `rfe`s.
+//  Builds a 112-byte TaskContext below the 16-byte ABI save area on the
+//  interrupted stack. This requires a trusted task stack pointer. The handler
+//  saves the live window, calls Rust, then restores and returns with `rfe`.
 //  The Rust handler (_flint_trap) decides tick/dispatch/preemption.
 //
 //  These handlers MUST live in IRAM next to the vectors: the vector slots reach

@@ -46,7 +46,8 @@ possible malformed exception stack, CPU lockup or malicious instruction stream.
 | Supported processor | Hardware and backend disposition |
 |---|---|
 | RP2040 Cortex-M0+ (Pico and Wio) | Eight configurable MPU regions, minimum 256 bytes, eight subregions and execute-never. Implemented backend; physical tests use the Pico. |
-| Classic ESP32 Xtensa LX6 (all current ESP32 boards) | ESP-IDF's CPU region capabilities describe coarse fixed 512 MiB regions, but the SoC TRM separately documents per-core PID controllers and PID-based protection of memory/peripherals. These are not the RP2040 backend. Flint's isolation backend is unimplemented and enabling the feature fails compilation; hardware absence has **not** been established. PMS/PID assessment and any viable implementation remain under #139. |
+| ESP32 Xtensa LX6 | Per-core process identifiers and memory page tables. [Core2 measurements](xtensa-isolation.md#esp32-core2) show the current kernel runs trusted tasks only. |
+| ESP32-S2 Xtensa LX7 | Shared bus permissions. [S2-WROVER measurements](xtensa-isolation.md#esp32-s2-wrover) show the same RAM policy across tasks. |
 
 Primary sources checked against implementation:
 
@@ -69,8 +70,8 @@ Primary sources checked against implementation:
   is absent or proving no narrower PMS/PID design could work.
 - [ESP32 technical reference](https://documentation.espressif.com/ESP32_Technical_Reference_Manual_en.pdf),
   chapters 4 and 13: per-core process identifiers and memory/peripheral
-  protection are distinct from the Xtensa CPU region-capability macros. No
-  classic ESP32 target result is claimed here; that part of #139 remains open.
+  protection are distinct from the Xtensa CPU region-capability macros. The [Xtensa audit](xtensa-isolation.md)
+  covers the trusted configuration. A verified ESP32 isolation backend remains open.
 
 ## Fault evidence and reproducible tests
 
