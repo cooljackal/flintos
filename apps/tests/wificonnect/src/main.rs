@@ -148,6 +148,8 @@ fn run() {
             #[cfg(not(any(feature = "https", feature = "xarxa")))]
             let result = radio_esp32::net::dns_tcp_service("example.com", 80, 20_000, keep);
             if let Err(e) = result {
+                #[cfg(feature = "dhcp-trace")]
+                radio_esp32::net::report_pending_dhcp();
                 api::log_warn!("[retry] service ended: {}", e);
             }
             #[cfg(feature = "recovery-test")]

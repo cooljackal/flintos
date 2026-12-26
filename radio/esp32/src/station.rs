@@ -309,6 +309,8 @@ fn bridge(base: *const c_char, id: i32, data: *mut core::ffi::c_void, len: usize
         wifi::event::STA_CONNECTED if len >= core::mem::size_of::<StaConnected>() => {
             let e = unsafe { &*(data as *const StaConnected) };
             CHANNEL.store(e.channel, Ordering::SeqCst);
+            #[cfg(all(feature = "dhcp-trace", target_os = "none"))]
+            crate::net::trace::associated();
             STATE.store(ST_CONNECTED, Ordering::SeqCst);
             Some(StationEvent::Connected {
                 bssid: e.bssid,

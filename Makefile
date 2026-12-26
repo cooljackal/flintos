@@ -663,7 +663,7 @@ endif
 check-features: ## Lint non-default feature combinations for the selected Xtensa board
 ifeq ($(BOARD),board-esp32s2)
 	$(ESP_CARGO) clippy --target $(S2_TARGET) -Z build-std=core,compiler_builtins \
-		-p radio-esp32 --no-default-features --features kernel/$(BOARD),kernel/debug-level-1,https,soak,short-lease,loss-test,xarxa \
+		-p radio-esp32 --no-default-features --features kernel/$(BOARD),kernel/debug-level-1,https,soak,short-lease,loss-test,xarxa,dhcp-delay \
 		-- -D warnings
 	@for f in race-test usb-test adc-test,analog-loopback,twai-test,i2s-test rmt-test system-test protection-audit ulp-test ulp-riscv-test serial-test flash-test occupied-nvs-test panic-test; do \
 		echo "== s2-selftest --features $$f"; \
@@ -706,7 +706,7 @@ test-doc: ## Run just the host documentation examples
 test-host: test-boards ## Run host tests and documentation examples (all board manifests)
 	$(PY) tools/wifi-soak.py --self-test
 	cargo test -p kernel --no-default-features --target $(HOST_TARGET) --features board-esp32s2
-	cargo test $(HOST_SELECT) --target $(HOST_TARGET) $(HOST_BOARD_FEATURES) --features radio-esp32/https,radio-esp32/xarxa
+	cargo test $(HOST_SELECT) --target $(HOST_TARGET) $(HOST_BOARD_FEATURES) --features radio-esp32/https,radio-esp32/xarxa,radio-esp32/dhcp-trace
 	cargo test -p kernel --no-default-features --target $(HOST_TARGET) \
 		--features board-raspberry-pi-pico,task-isolation
 ifdef WINDOWS

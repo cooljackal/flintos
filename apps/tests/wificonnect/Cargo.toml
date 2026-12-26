@@ -23,6 +23,8 @@ radio-esp32 = { path = "../../../radio/esp32" }
 build = { path = "../../../tools/build" }
 
 [features]
+dhcp-trace = ["blobs", "radio-esp32/dhcp-trace"]
+dhcp-delay = ["dhcp-trace", "radio-esp32/dhcp-delay"]
 default = ["kernel/debug-level-1"]
 
 # See wifiscan: link Espressif's archives. Off by default; the useful build is

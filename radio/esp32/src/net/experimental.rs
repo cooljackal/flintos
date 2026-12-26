@@ -186,6 +186,8 @@ mod target {
             if unsafe { esp_wifi_internal_reg_rxcb(IF_STA, rx_trampoline) } != 0 {
                 return Err("rx callback");
             }
+            #[cfg(feature = "dhcp-trace")]
+            super::super::trace::registered();
             self.stack.tcp_socket(self.tcp).abort();
             let mut cfg = DhcpConfig::default();
             if cfg!(feature = "short-lease") {
@@ -196,6 +198,8 @@ mod target {
                 .set_dhcpv4(Some(cfg))
                 .map_err(|_| "DHCP configuration")?;
             let mut secure = cfg!(feature = "https");
+            #[cfg(feature = "dhcp-trace")]
+            super::super::trace::before_poll();
             let mut start = now_ms();
             let mut completed = 0u32;
             loop {
@@ -212,6 +216,8 @@ mod target {
                     }
                     api::task::sleep_ms(20);
                 };
+                #[cfg(feature = "dhcp-trace")]
+                if completed == 0 { super::super::trace::finish(true); }
                 api::log_info!("[xarxa] DHCP configured");
                 let server = lease.dns.ok_or("no DNS server")?;
                 let mut dns = DnsClient::new(&mut self.stack, &[IpAddr::V4(server.into())])

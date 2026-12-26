@@ -127,3 +127,38 @@ through the first online health report. Run
 `python tools/wifi-soak.py --boots boot1.log boot2.log boot3.log boot4.log boot5.log`
 once per board and stack. The tool counts retries and reports the number
 of complete zero-loss health reports separately from HTTPS success.
+
+## DHCP timing experiment
+
+Use the release `wificonnect` image on either board with
+`EXTRA_FEATURES=soak,dhcp-trace` or `EXTRA_FEATURES=soak,dhcp-delay`.
+Append `,xarxa` to select Xarxa. The delay feature includes tracing and
+holds the first IP poll until at least 25 ms after the station's connected
+event. Both features are off by default. Registration stays ahead of the wait.
+
+The probe keeps up to 16 DHCP packet events in RAM and prints them after
+the lease or probe error. The `[dh]` summary gives callback registration,
+first poll and completion in microseconds since association. Packet times
+mark submission to the Wi-Fi driver or arrival at the receive callback.
+Types 1, 2, 3 and 5 mean DISCOVER, OFFER, REQUEST and ACK. For received
+packets, `match` compares the transaction ID to the most recent submission.
+On transmit, zero `rc` means the driver accepted the frame. Neither timestamp
+establishes delivery over the air. An event count above 16 indicates truncation.
+
+Each board ran 20 resets per condition at 75-second intervals with balanced
+order. Times include the wait and exclude association, DNS and HTTPS.
+All 160 resets reached HTTPS 200. One Core2 smoltcp reset with the minimum
+needed three association retries before the DHCP measurement began.
+
+| Board | Stack | Median lease, normal / 25 ms minimum | Under one second, normal / minimum |
+|---|---|---:|---:|
+| Core2 | smoltcp | 96.9 / 94.3 ms | 19 / 20 |
+| Core2 | Xarxa | 10,063.9 / 92.4 ms | 8 / 20 |
+| S2-WROVER | smoltcp | 95.3 / 90.8 ms | 14 / 20 |
+| S2-WROVER | Xarxa | 1,152.5 / 102.1 ms | 10 / 20 |
+
+Without the minimum, 26 of 80 trials repeated DISCOVER before the first
+observed OFFER. With the minimum, none repeated DISCOVER and the slowest
+lease took 175.5 ms. The evidence supports testing a common station startup
+delay. These results are from one network and do not identify where an
+early packet was lost. The earlier hour-long tests did not include the delay.

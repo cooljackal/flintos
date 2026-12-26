@@ -46,6 +46,15 @@ pub const MTU: usize = 1514;
 #[cfg(all(feature = "xarxa", any(test, target_os = "none")))]
 pub mod experimental;
 
+#[cfg(all(feature = "dhcp-trace", any(test, target_os = "none")))]
+pub(crate) mod trace;
+
+/// Flush an incomplete acquisition after a probe error.
+#[cfg(all(feature = "dhcp-trace", target_os = "none"))]
+pub fn report_pending_dhcp() {
+    trace::finish(false);
+}
+
 /// How many received frames the queue holds before it refuses new frames. Sized
 /// to ride out a poll interval's worth of arrivals without stalling the MAC;
 /// one slot is reserved to distinguish full from empty. Storage is static.
@@ -284,6 +293,8 @@ fn tx_raw(frame: &[u8]) {
     }
     // SAFETY: the blob reads `len` bytes from `frame` and copies them before
     // returning; the pointer is valid for that read and outlives the call.
+    #[cfg(feature = "dhcp-trace")]
+    let at = api::time::now_us();
     let rc = unsafe {
         esp_wifi_internal_tx(
             IF_STA,
@@ -291,6 +302,8 @@ fn tx_raw(frame: &[u8]) {
             frame.len() as u16,
         )
     };
+    #[cfg(feature = "dhcp-trace")]
+    trace::packet(at, frame, true, rc);
     if rc != 0 {
         // A transmit failure is the link's problem to recover from, not this
         // seam's; smoltcp will retransmit. Recorded, not propagated.
@@ -365,6 +378,8 @@ unsafe extern "C" fn rx_trampoline(
         // duration of this call; `push` copies them out before returning.
         let frame = core::slice::from_raw_parts(buffer as *const u8, len as usize);
         if probe_frame(frame) {
+            #[cfg(feature = "dhcp-trace")]
+            trace::packet(api::time::now_us(), frame, false, 0);
             RX_QUEUE.push(frame);
         }
     }
@@ -601,6 +616,8 @@ fn service(
     if unsafe { esp_wifi_internal_reg_rxcb(IF_STA, rx_trampoline) } != 0 {
         return Err("could not register the rx callback");
     }
+    #[cfg(feature = "dhcp-trace")]
+    trace::registered();
 
     let mut device = WifiDevice::new(&RX_QUEUE);
     let now = || smoltcp::time::Instant::from_millis(api::timer::now_ms() as i64);
@@ -659,6 +676,8 @@ fn service(
         resp_len: 0,
     };
     let mut query: Option<dns::QueryHandle> = None;
+    #[cfg(feature = "dhcp-trace")]
+    trace::before_poll();
     let mut start = api::timer::now_ms();
     let mut completed = 0u32;
     let mut secure = _secure;
@@ -676,6 +695,8 @@ fn service(
                 if let Some(dhcpv4::Event::Configured(cfg)) =
                     sockets.get_mut::<dhcpv4::Socket>(dhcp_h).poll()
                 {
+                    #[cfg(feature = "dhcp-trace")]
+                    trace::finish(true);
                     let addr = cfg.address;
                     iface.update_ip_addrs(|a| {
                         let _ = a.push(IpCidr::Ipv4(addr));
