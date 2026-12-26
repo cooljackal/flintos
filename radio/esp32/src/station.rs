@@ -286,8 +286,8 @@ fn bridge(base: *const c_char, id: i32, data: *mut core::ffi::c_void, len: usize
         }
         wifi::event::STA_CONNECTED if len >= core::mem::size_of::<StaConnected>() => {
             let e = unsafe { &*(data as *const StaConnected) };
-            STATE.store(ST_CONNECTED, Ordering::SeqCst);
             CHANNEL.store(e.channel, Ordering::SeqCst);
+            STATE.store(ST_CONNECTED, Ordering::SeqCst);
             Some(StationEvent::Connected {
                 bssid: e.bssid,
                 channel: e.channel,
@@ -295,7 +295,10 @@ fn bridge(base: *const c_char, id: i32, data: *mut core::ffi::c_void, len: usize
         }
         wifi::event::STA_DISCONNECTED if len >= core::mem::size_of::<StaDisconnected>() => {
             let e = unsafe { &*(data as *const StaDisconnected) };
+            CHANNEL.store(0, Ordering::SeqCst);
             STATE.store(ST_DISCONNECTED, Ordering::SeqCst);
+            // AUTH_EXPIRE and BEACON_TIMEOUT map to the same public reason.
+            api::log_info!("[health] disconnect_code={}", e.reason);
             Some(StationEvent::Disconnected {
                 reason: reason_from_code(e.reason),
             })
@@ -492,6 +495,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_an_explicit_association_event_opens_the_link() {
+        assert_eq!(state_from_byte(ST_CONNECTING), StationState::Connecting);
+        assert_eq!(state_from_byte(ST_CONNECTED), StationState::Connected);
+        for stale in [ST_DISCONNECTED, 3, u8::MAX] {
+            assert_eq!(state_from_byte(stale), StationState::Disconnected);
+        }
+    }
+
+    #[test]
     fn reason_codes_map_to_the_actionable_distinctions() {
         assert_eq!(reason_from_code(202), DisconnectReason::AuthFailed);
         assert_eq!(reason_from_code(201), DisconnectReason::NoApFound);
@@ -500,6 +512,8 @@ mod tests {
         assert_eq!(reason_from_code(4), DisconnectReason::AssocExpired);
         assert_eq!(reason_from_code(7), DisconnectReason::NotAssociated);
         assert_eq!(reason_from_code(2), DisconnectReason::ConnectionLost);
+        assert_eq!(reason_from_code(200), DisconnectReason::ConnectionLost);
+        assert_eq!(reason_from_code(204), DisconnectReason::HandshakeTimeout);
         assert_eq!(reason_from_code(99), DisconnectReason::Unspecified);
     }
 
