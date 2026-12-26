@@ -159,6 +159,25 @@ mod tests {
     }
 
     #[test]
+    fn setting_modern_calendar_clears_voltage_flag_and_century_bit() {
+        let bus = RegBus::new(&[
+            (2, 0x97), (3, 1), (4, 0x23), (5, 0x26), (6, 6), (7, 0x92), (8, 0x26),
+        ]);
+        let rtc = Bm8563::new(&bus);
+        assert_eq!(rtc.read(), Err(Error::VoltageLow));
+        let time = DateTime {
+            year: 2026, month: 12, day: 26, weekday: 6, hour: 23, minute: 1, second: 17,
+        };
+        rtc.set(time).unwrap();
+        let bytes = bus.write_bytes();
+        assert_eq!(bytes, [2, 0x17, 1, 0x23, 0x26, 6, 0x12, 0x26]);
+        // RegBus records multi-byte writes without applying auto-increment.
+        let registers = core::array::from_fn::<_, 7, _>(|i| (bytes[0] + i as u8, bytes[i + 1]));
+        let after_reset = RegBus::new(&registers);
+        assert_eq!(Bm8563::new(&after_reset).read(), Ok(time));
+    }
+
+    #[test]
     fn reject_bad_dates_before_writing() {
         let bus = RegBus::new(&[]);
         for t in [

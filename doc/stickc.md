@@ -22,7 +22,8 @@ transfer alone cannot verify the picture.
 |---|---|---|
 | `imu` | MPU6886 at 0x68 | Chip ID 0x19 and repeated acceleration, angular rate and temperature readings. Older SH200Q revisions need another driver. |
 | `battery` | AXP192 at 0x34 | Battery voltage and charging current read successfully. One initial timeout, then nine successive samples after reset. |
-| `rtc` | BM8563 at 0x51 | Low voltage flagged. Raw seconds advanced in `stickprobe`, but the calendar needs setting. |
+| `rtc` | BM8563 at 0x51 | After setting UTC, the low-voltage flag cleared. The read-only example showed advancing calendar time across resets with USB connected. |
+| `ulpprobe` | ESP32 ULP | Three deep-sleep runs woke from the ULP with retained counter 3. The five-second backup timer was not needed. |
 | `stickprobe` | GPIO10, GPIO37 and GPIO39 | LED pad readback passed three cycles. Both active-low buttons reported distinct press and release events. |
 | `stickprobe` | ST7735S | Red, green, blue and yellow bars confirmed on the original screen. Only this probe enables the panel and backlight rails. |
 

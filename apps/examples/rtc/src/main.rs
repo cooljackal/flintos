@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Read the Core2 clock without overwriting its backup state.
+//! Read the Core2 or original StickC clock without overwriting its backup state.
 #![no_std]
 #![no_main]
 
