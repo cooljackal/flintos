@@ -382,6 +382,20 @@ pub struct EspStation {
 }
 
 impl EspStation {
+    /// Channel and received signal strength (dBm) of the associated AP.
+    /// Query only from task context, outside the driver event callback.
+    #[cfg(target_os = "none")]
+    pub fn associated_signal(&self) -> WifiResult<(u8, i8)> {
+        use crate::scan::ApRecord;
+        unsafe extern "C" {
+            fn esp_wifi_sta_get_ap_info(ap: *mut ApRecord) -> i32;
+        }
+        let mut ap = ApRecord::ZEROED;
+        // SAFETY: the station is running and ApRecord matches wifi_ap_record_t.
+        backend_result(unsafe { esp_wifi_sta_get_ap_info(&mut ap) })?;
+        Ok((ap.primary, ap.rssi))
+    }
+
     /// Bring the radio up in station mode and hand back the handle.
     ///
     /// The whole sequence three apps used to repeat, in the order esp-idf's own

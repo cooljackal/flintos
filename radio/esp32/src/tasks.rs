@@ -355,6 +355,19 @@ static TRAMPOLINES: [fn(); SLOTS] = [
     trampoline::<7>,
 ];
 
+// The classic ESP32 driver requested 3584 bytes and used 2956 on a
+// StickC WPA2 join. Keep headroom for callbacks without growing unrelated
+// tasks. Preserve the existing S2 minimum and any larger vendor request.
+fn task_stack_bytes(name: &str, requested: u32, s2: bool) -> u32 {
+    if s2 {
+        requested.max(6144)
+    } else if name == "wifi" {
+        requested.max(4608)
+    } else {
+        requested
+    }
+}
+
 /// `_task_create_pinned_to_core(entry, name, stack_depth, param, prio,
 /// task_handle, core_id)`.
 ///
@@ -406,9 +419,7 @@ pub unsafe extern "C" fn create(
     let second_core = unsafe { crate::chip::appcpu::is_running() };
     #[cfg(not(target_os = "none"))]
     let second_core = false;
-    // The S2 Wi-Fi task crossed the kernel's 80% watermark during WPA2.
-    #[cfg(esp32s2)]
-    let stack_depth = stack_depth.max(6144);
+    let stack_depth = task_stack_bytes(task_name, stack_depth, cfg!(esp32s2));
     let affinity = affinity_for(core_id, second_core);
     let spawned = dynobj::spawn_task_on(
         task_name,
@@ -499,6 +510,15 @@ pub unsafe extern "C" fn delete(handle: *mut c_void) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wifi_stack_headroom_preserves_other_requests() {
+        assert_eq!(task_stack_bytes("wifi", 3584, false), 4608);
+        assert_eq!(task_stack_bytes("wifi", 8192, false), 8192);
+        assert_eq!(task_stack_bytes("wifi_aux", 3584, false), 3584);
+        assert_eq!(task_stack_bytes("wifi", 3584, true), 6144);
+        assert_eq!(task_stack_bytes("other", 8192, true), 8192);
+    }
 
     #[test]
     fn a_task_never_goes_to_a_core_that_is_not_running() {

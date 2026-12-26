@@ -363,7 +363,10 @@ fn load_stored(out: &mut [u8; CAL_DATA_LEN], version: u32, mac: &[u8; 6]) -> boo
         Err(Invalid::Missing),
     );
     match outcome {
-        Ok(()) => true,
+        Ok(()) => {
+            api::log_info!("radio: RF calibration loaded");
+            true
+        }
         Err(Invalid::Missing) => {
             api::log_info!("radio: no stored RF calibration; calibrating in full");
             false

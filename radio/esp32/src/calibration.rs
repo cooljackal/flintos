@@ -359,6 +359,18 @@ mod tests {
     const MAC: [u8; 6] = [0xC0, 0x49, 0xEF, 0xD1, 0x13, 0xCC];
 
     #[test]
+    fn calibration_does_not_reset_an_occupied_non_flint_partition() {
+        let mut flash = Fake::new();
+        flash.erase_all().unwrap();
+        flash.bytes[0] = 0xfe;
+        let mut s = Store::open(flash).unwrap();
+        assert_eq!(save_or_reset(&mut s, 42, &MAC, &pattern(7)), Err(KvError::Io));
+        assert_eq!(s.used(), 0);
+        // A second attempt must still encounter the occupied region.
+        assert_eq!(save_or_reset(&mut s, 42, &MAC, &pattern(8)), Err(KvError::Io));
+    }
+
+    #[test]
     fn a_calibration_survives_a_round_trip() {
         // The acceptance criterion, minus the reboot: what went in comes back
         // out, byte for byte, across the chunk boundaries.

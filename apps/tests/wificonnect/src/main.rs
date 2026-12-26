@@ -28,6 +28,22 @@ use hal::types::Priority;
 
 kernel::flint_app!(main, abi = 2);
 
+/// Snapshot the driver task under the scheduler lock, then print outside it.
+/// No SSID, MAC address or credentials are included.
+#[cfg(feature = "blobs")]
+fn radio_health(station: &radio_esp32::station::EspStation) {
+    let stack = kernel::scheduler::with(|s| {
+        s.tasks.iter().flatten().find(|t| t.name == "wifi")
+            .map(|t| (t.stack_hwm, t.stack_size))
+    });
+    if let Some((used, size)) = stack {
+        api::log_info!("[health] wifi_stack_peak={} capacity={}", used, size);
+    }
+    if let Ok((channel, rssi)) = station.associated_signal() {
+        api::log_info!("[health] channel={} rssi_dbm={}", channel, rssi);
+    }
+}
+
 fn main() {
     Task::new("wificonnect", run)
         .priority(Priority::Normal(2))
@@ -122,6 +138,7 @@ fn run() {
                 if first {
                     first = false;
                     retry.recovered();
+                    radio_health(&station);
                     if let Ok(line) = core::str::from_utf8(&probe.resp[..probe.resp_len]) {
                         api::log_info!("[net] peer said: {:?}", line.lines().next());
                     }
@@ -162,6 +179,7 @@ fn run() {
             let _ = station.disconnect();
             task::wait_until(|| station.status().state == StationState::Disconnected, 3000);
         }
+        radio_health(&station);
         let delay = retry.failure_ms();
         api::log_info!("[retry] delay_ms={} state={:?}", delay, station.status().state);
         task::sleep_ms(delay);
