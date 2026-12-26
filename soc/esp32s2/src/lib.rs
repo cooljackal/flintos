@@ -2,6 +2,20 @@
 #![no_std]
 pub mod alarm;
 pub mod dma;
+#[cfg(any(test, target_arch = "xtensa"))]
+pub mod efuse;
+
+// ESP-IDF hal/esp32s2/brownout_hal.c and esp_system/port/brownout.c.
+// Keep the analog voltage threshold selected by the bootloader.
+const BROWNOUT: *mut u32 = 0x3f4080e4 as *mut u32;
+const RESET_POLICY: u32 = (1 << 30) | (1 << 27) | (1 << 26) | (0x3ff << 16)
+    | (3 << 14) | (2 << 4) | 1;
+
+/// Check the detector, hardware reset, RF and flash shutdown and wait fields.
+#[cfg(target_arch = "xtensa")]
+pub fn brownout_armed() -> bool {
+    unsafe { BROWNOUT.read_volatile() & 0x4fff_fff1 == RESET_POLICY }
+}
 pub mod ulp;
 
 #[cfg(target_arch = "xtensa")]
@@ -31,6 +45,7 @@ impl SystemOnChip for Esp32s2 {
     const PERIPHERAL_WINDOW: (u32, u32) = (0x3f400000, 0x3f4fffff);
     const MAX_GPIO: u8 = 46;
     unsafe fn configure_cpu_clock() {
+        BROWNOUT.write_volatile(RESET_POLICY);
         // ESP-IDF esp32s2 rtc_clk_cpu_freq_to_pll_mhz uses the same bias
         // for 80 and 160 MHz. Only change the CPU divider on a running PLL.
         #[cfg(all(target_os = "none", feature = "radio-clock"))]
@@ -132,6 +147,11 @@ impl hal::reset::PanicRecovery for Esp32s2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn brownout_enables_reset_and_shutdown_without_counter_clear() {
+        assert_eq!(RESET_POLICY, 0x4fff_c021);
+    }
     use hal::dma::DmaReach;
     #[test]
     fn s2_memory_and_interrupt_limits() {

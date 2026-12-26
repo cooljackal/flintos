@@ -569,6 +569,26 @@ fn run() {
             ulp::deep_sleep(300000).unwrap();
         }
     }
+    #[cfg(feature = "system-test")]
+    {
+        use soc_esp32s2::efuse;
+        let chip = efuse::identity();
+        log_info!("S2 rev {:?} MAC {:02x?}", chip.revision, chip.mac);
+        assert!(chip.mac != [0; 6] && chip.mac[0] & 1 == 0);
+        match efuse::calibration().expect("factory ADC data") {
+            efuse::Calibration::V2 { init, high } => {
+                log_info!("ADC V2 init {:?}", init);
+                log_info!("ADC V2 high {:?}", high);
+                assert!(init.iter().all(|v| (1..4096).contains(v)));
+                assert!(high.iter().all(|v| (1..8192).contains(v)));
+            }
+            efuse::Calibration::V1 { low, high } => {
+                assert!(low.iter().zip(high).all(|(&lo, hi)| lo < hi));
+            }
+        }
+        assert!(soc_esp32s2::brownout_armed());
+        log_info!("PASS brownout reset configuration");
+    }
     log_info!("S2 PASS");
     #[cfg(feature = "usb-test")]
     loop {

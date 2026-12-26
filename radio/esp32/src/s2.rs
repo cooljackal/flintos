@@ -26,9 +26,7 @@ pub mod dport {
 }
 pub mod efuse {
     pub unsafe fn base_mac() -> [u8; 6] {
-        let lo = super::dport::read(0x3f41a044).to_be_bytes();
-        let hi = super::dport::read(0x3f41a048).to_be_bytes();
-        [hi[2], hi[3], lo[0], lo[1], lo[2], lo[3]]
+        soc_esp32s2::efuse::identity().mac
     }
 }
 pub mod rtc {

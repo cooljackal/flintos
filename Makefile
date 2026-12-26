@@ -654,7 +654,7 @@ ifeq ($(BOARD),board-esp32s2)
 	$(ESP_CARGO) clippy --target $(S2_TARGET) -Z build-std=core,compiler_builtins \
 		-p radio-esp32 --no-default-features --features kernel/$(BOARD),kernel/debug-level-1,https \
 		-- -D warnings
-	@for f in race-test usb-test adc-test,analog-loopback,twai-test,i2s-test rmt-test ulp-test ulp-riscv-test serial-test flash-test occupied-nvs-test panic-test; do \
+	@for f in race-test usb-test adc-test,analog-loopback,twai-test,i2s-test rmt-test system-test ulp-test ulp-riscv-test serial-test flash-test occupied-nvs-test panic-test; do \
 		echo "== s2-selftest --features $$f"; \
 		$(ESP_CARGO) clippy --target $(S2_TARGET) -Z build-std=core,compiler_builtins \
 			-p s2-selftest --no-default-features \
