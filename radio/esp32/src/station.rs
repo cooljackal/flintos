@@ -20,7 +20,8 @@
 //! configures the radio wrong.
 
 use core::ffi::c_char;
-use core::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+// The S2 needs the critical-section fallback for the join state transition.
+use portable_atomic::{AtomicBool, AtomicU8, Ordering};
 
 use hal::wifi::{
     ApInfo, Bssid, ConnectRequest, Credentials, DisconnectReason, EventHandler, ScanRequest,
