@@ -78,20 +78,24 @@ See the [S2 board guide](https://flintos.dev/hardware/board-esp32s2/) and [hardw
 | Bluetooth LE | 🚧 [Advertising and GATT](#esp32-networking) | — | — |
 | Ethernet MAC | ⛔ [#70](https://github.com/cooljackal/flintos/issues/70) | — | — |
 | SD/SDIO controller | ⛔ | — | — |
-| SD card over SPI | ⛔ [#28](https://github.com/cooljackal/flintos/issues/28) | ⛔ | ⛔ |
+| SD card over SPI | 🚧 [Core2 raw block reads and writes](doc/core2-sd.md) | ⛔ | ⛔ |
 | Programmable I/O | — | — | ✅ [Polled subset](doc/rp2040-pio-acceptance.md) |
 | USB device | — | 🚧 Endpoint tests | ✅ [CDC serial](doc/rp2040-usb-acceptance.md) |
 | USB host | — | ⛔ | ⛔ [#177](https://github.com/cooljackal/flintos/issues/177) |
 
 ### ESP32 networking
 
-Both boards use smoltcp by default. The [stack comparison](doc/wifi-reliability.md#stack-comparison)
+ESP32 and ESP32-S2 use smoltcp by default. The [stack comparison](doc/wifi-reliability.md#stack-comparison)
 covers the experimental Xarxa option, memory use and startup times.
 
 The **ESP32-S2-WROVER** joined a WPA2 network, obtained a DHCP lease and
 resolved `example.com` with smoltcp. HTTP and HTTPS both returned 200.
 [Run the S2 Wi-Fi tests](doc/esp32s2-acceptance.md#wi-fi-station).
 Radio settings stay in RAM. The HTTPS test uses a release build and a pinned key.
+
+The **[original M5StickC](https://flintos.dev/hardware/board-m5stickc/)** passed DHCP, DNS, HTTP and HTTPS.
+Two [forced disconnect tests](doc/stickc.md#wi-fi) recovered with HTTPS 200.
+The cause of earlier intermittent join failures remains unknown.
 
 The **M5Stack Core2** runs Wi-Fi and Bluetooth LE in separate firmware images.
 
@@ -137,11 +141,11 @@ Drivers live in [drivers/logical](drivers/logical/). 🧪 means host tests only.
 
 | Device | Function | Tested on |
 |---|---|---|
-| BM8563 | Real-time clock and low-voltage detection | ✅ Core2 |
-| AXP192 | Power rails, battery, power button, LED and vibration motor | ✅ Core2 |
+| BM8563 | Real-time clock and low-voltage detection | ✅ Core2 and StickC |
+| AXP192 | Power rails, battery, power button, LED and vibration motor | ✅ Core2, StickC (battery and power rails only) |
 | FT6336U | Capacitive touchscreen | ✅ Core2 |
 | ILI9342C | 320×240 SPI LCD with DMA | ✅ Core2 |
-| MPU6886 | Accelerometer and gyroscope | ✅ Core2 and Atom Matrix |
+| MPU6886 | Accelerometer and gyroscope | ✅ Core2, Atom Matrix and StickC |
 | WS2812 / SK6812 | Addressable RGB LEDs | ✅ Atom boards |
 | BMI270 | Motion sensor identification | 🧪 Host |
 | BME280 | Temperature, humidity and pressure | 🧪 Host |
@@ -178,8 +182,8 @@ Use the exact `BOARD` value in build and flash commands. There is no default.
 | ESP32-DevKitC / WROOM-32 | `board-esp32-devkitc` | ✅ Reference board, rev 1 and 3, self-tests and Wi-Fi/IP |
 | M5Stack Atom Matrix | `board-m5-atom-matrix` | ✅ LED panel, motion sensor and ADC |
 | M5Stack Atom Lite | `board-m5-atom-lite` | ✅ RGB LED |
-| M5Stack StickC (original) | `board-m5-stickc` | [Motion, clock, battery, controls, display, microphone and IR probe](doc/stickc.md) |
-| M5Stack Core2 | `board-m5-core2` | ✅ Power, RTC, motion, LCD, touch, flash, speaker, LED, vibration and [radio tests](#esp32-networking) |
+| M5Stack StickC (original) | `board-m5-stickc` | 🟡 [Display, buttons, motion, RTC, battery, microphone, ULP and Wi-Fi](doc/stickc.md). IR emission unverified |
+| M5Stack Core2 | `board-m5-core2` | ✅ Power, RTC, motion, LCD, touch, flash, [microSD](doc/core2-sd.md), speaker, LED, vibration and [radio tests](#esp32-networking) |
 | Raspberry Pi Pico | `board-raspberry-pi-pico` | ✅ Kernel, peripherals and native USB |
 | Wio RP2040 Mini | `board-wio-rp2040-mini` | ✅ Kernel on both cores |
 | ESP32-WROVER | `board-esp32-wrover` | 🟡 Manifest only, awaiting a hardware test |
@@ -226,7 +230,7 @@ Use a disposable card for the optional write test.
 ### Core2 radio tests
 
 [Wi-Fi reliability tests](doc/wifi-reliability.md) cover automatic reconnect,
-lease renewal, dropped packets and repeated HTTP and HTTPS on both Xtensa boards.
+lease renewal, dropped packets and repeated HTTP and HTTPS on Core2 and S2-WROVER.
 
 Run `make blobs` once to fetch the pinned Espressif libraries. Replace `COM3`
 with your board’s serial port. Each command flashes a separate test.
@@ -239,7 +243,9 @@ with your board’s serial port. Each command flashes a separate test.
 
 - **Wi-Fi** uses `FLINT_WIFI_SSID` and `FLINT_WIFI_PASS` from the environment or
   the git-ignored `.env` file in the repository root. The build embeds these
-  credentials in the firmware. Keep the resulting image private.
+  credentials in the firmware. Keep the resulting image private. The station
+  probe keeps network settings in RAM. Flashing it does not erase settings
+  saved by older firmware.
 - **Bluetooth LE** requires a BLE adapter on the host and the Python
   [Bleak](https://pypi.org/project/bleak/) package. The test connects automatically
   and checks that the value it reads matches the byte it wrote.

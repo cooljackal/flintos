@@ -12,7 +12,8 @@ feature that matches your hardware; `BOARD` has no default.
 | [M5Stack Atom Matrix](/hardware/board-m5stack-atom/) | Xtensa LX6 / ESP32-PICO | `board-m5-atom-matrix` | 🟢 verified — LED panel, IMU, ADC |
 | [M5Stack Atom Lite](/hardware/board-m5stack-atom/) | Xtensa LX6 / ESP32-PICO | `board-m5-atom-lite` | 🟢 verified — one LED |
 | [ESP32-S2-WROVER](/hardware/board-esp32s2/) | Xtensa LX7 / ESP32-S2 | `board-esp32s2` | 🟢 Single core, peripheral loopbacks, ULP wake and Wi-Fi |
-| M5Stack Core2 | Xtensa LX6 / ESP32-D0WDQ6 | `board-m5-core2` | 🟢 verified — power rails, IMU, LCD, touch, flash, Wi-Fi and Bluetooth LE |
+| [M5StickC (original)](/hardware/board-m5stickc/) | Xtensa LX6 / ESP32-PICO-D4 | `board-m5-stickc` | 🟢 LCD, controls, sensors, microphone, ULP wake and Wi-Fi. IR emission unverified |
+| M5Stack Core2 | Xtensa LX6 / ESP32-D0WDQ6 | `board-m5-core2` | 🟢 verified — power rails, IMU, LCD, touch, flash, [microSD blocks](https://github.com/cooljackal/flintos/blob/main/doc/core2-sd.md), Wi-Fi and Bluetooth LE |
 | Wio RP2040 Mini | ARMv6-M / RP2040 | `board-wio-rp2040-mini` | 🟢 verified — kernel suite, both cores |
 | Raspberry Pi Pico | ARMv6-M / RP2040 | `board-raspberry-pi-pico` | 🟢 verified — kernel + peripheral suite over SWD |
 | [ESP32-WROVER](/hardware/board-esp32-wrover/) | Xtensa LX6 / ESP32 | `board-esp32-wrover` | 🟡 manifest written, never flashed |
