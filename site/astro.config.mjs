@@ -85,6 +85,7 @@ export default defineConfig({
 						{ label: 'ESP32-WROVER', slug: 'hardware/board-esp32-wrover' },
 						{ label: 'M5Stack Atom', slug: 'hardware/board-m5stack-atom' },
 						{ label: 'M5StickC (original)', slug: 'hardware/board-m5stickc' },
+						{ label: 'M5Stack Core2', slug: 'hardware/board-m5-core2' },
 					],
 				},
 				{

@@ -124,7 +124,7 @@ behind each cell.
 
 | Peripheral | State | Detail |
 |---|---|---|
-| UART | ✅ | UART0 is the console. Driven since bring-up. |
+| UART | ✅ | UART0 console and [UART2 DMA loopback at 1 Mbaud](/hardware/board-m5-core2/#uart-dma). |
 | GPIO | ✅ | Input, output, open-drain. Register-shift bug fixed and regression-tested. |
 | Pin routing | ✅ | GPIO matrix — any signal to any pad, or a clear `InvalidConfig`. IO_MUX native pads used where they exist. |
 | I²C | ✅ | Drives an MPU6886 on an Atom Matrix through all three driver layers. Reads return data, addresses are unshifted, NAKs are detected, and a failed transaction resets the controller. |
@@ -138,10 +138,14 @@ behind each cell.
 | APP CPU | ✅ | Second core started, cache enabled, joined to the scheduler. Runs tasks like the first. See [Multicore](/developers/multicore/). |
 | DMA | ✅ | Channel crossbar, descriptor chains, start/stop, and completion by interrupt. 512 bytes moved over SPI2 with the CPU out of the loop. Chains longer than one descriptor (4092 bytes) are unit-tested but have not run on hardware. |
 | TIMG | ✅ | Four 64-bit timers, 16-bit prescaler, one-shot and periodic alarms firing from the ISR. Microsecond resolution, checked against the scheduler tick. The tick itself stays on the Xtensa CCOMPARE. |
-| ADC, DAC, touch | ⛔ | Not started — see the issue tracker. |
-| I2S, TWAI, SDIO, EMAC | ⛔ | Not started. |
-| Wi-Fi (station) | 🚧 | Scans, associates, and completes a WPA2-PSK connection — held against a WPA2/WPA3-transition AP for minutes on hardware. The 4-way handshake and key derivation are a first-party Rust supplicant (`lib/wpa` over `lib/crypto`), not a vendored C one; the Espressif blob is MAC/PHY only. Partial: no IP layer yet — no DHCP, keepalive or GTK-rekey — so the link drops at the AP's inactivity timeout. `apps/tests/wificonnect` joins a network. |
-| Bluetooth | ⛔ | Not planned. |
+| ADC and DAC | ✅ | ADC1 and ADC2 sampling, DAC loopback. |
+| Capacitive touch pads | 🚧 | Raw measurements only. |
+| I²S | ✅ | DMA loopback. |
+| CAN (TWAI) | ✅ | [Standard and extended loopback with filters](/hardware/board-m5-core2/#can-loopback). External bus tests pending. |
+| SD card over SPI | 🚧 | [Raw block reads and writes on Core2](/hardware/board-m5-core2/#storage-and-radios). |
+| SDIO and Ethernet MAC | ⛔ | No drivers. |
+| Wi-Fi (station) | 🚧 | WPA2, DHCP, DNS, HTTP and HTTPS. See [network test results](https://github.com/cooljackal/flintos/blob/main/doc/wifi-reliability.md). |
+| Bluetooth LE | 🚧 | Core2 advertising, connection, GATT read/write and reconnection. One unpaired client. |
 
 ## Peripheral map
 

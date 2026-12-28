@@ -171,6 +171,19 @@ VECBASE-relative, installed by `startup.S`.
 
 The table is **1 KB and currently 94% full**. `make size` reports it.
 
+## Task isolation
+
+Keep all classic ESP32 tasks trusted. The smallest SRAM page is 2 KiB.
+FlintOS needs to protect a 512-byte guard on a 4 KiB stack and grant
+private data regions as small as 256 bytes. Rounding either boundary
+would change the bytes a task can access.
+
+The [Core2 audit](/hardware/board-m5-core2/#dual-core-scheduling-and-isolation)
+found interrupt recognition by the process ID controller and SRAM translation
+disabled on both cores. The build rejects task isolation. The
+[architecture assessment](https://github.com/cooljackal/flintos/blob/main/doc/xtensa-isolation.md#esp32-core2)
+also covers trap entry, register windows, interrupt nesting and DMA permissions.
+
 ## Task dispatch
 
 A new task can't just have its PC pointed at the entry function — the window

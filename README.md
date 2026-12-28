@@ -70,7 +70,7 @@ See the [S2 board guide](https://flintos.dev/hardware/board-esp32s2/) and [hardw
 | Wi-Fi | 🚧 [WPA2 station](#esp32-networking) | 🚧 [WPA2 station](doc/esp32s2-acceptance.md#wi-fi-station) | — |
 | Bluetooth LE | 🚧 [Advertising and GATT](#esp32-networking) | — | — |
 | Ethernet MAC | ⛔ [#70](https://github.com/cooljackal/flintos/issues/70) | — | — |
-| SD/SDIO controller | ⛔ | — | — |
+| SD/SDIO controller | ⛔ [SDIO pin constraints](doc/core2-peripherals.md#sdio-peripheral-37-pending) | — | — |
 | SD card over SPI | 🚧 [Core2 raw block reads and writes](doc/core2-sd.md) | ⛔ | ⛔ |
 | Programmable I/O | — | — | ✅ [Polled subset](doc/rp2040-pio-acceptance.md) |
 | USB device | — | 🚧 Endpoint tests | ✅ [CDC serial](doc/rp2040-usb-acceptance.md) |
@@ -176,7 +176,7 @@ Use the exact `BOARD` value in build and flash commands. There is no default.
 | M5Stack Atom Matrix | `board-m5-atom-matrix` | ✅ LED panel, motion sensor and ADC |
 | M5Stack Atom Lite | `board-m5-atom-lite` | ✅ RGB LED |
 | M5Stack StickC (original) | `board-m5-stickc` | 🟡 [Display, buttons, motion, RTC, battery, microphone, ULP and Wi-Fi](doc/stickc.md). IR emission unverified |
-| M5Stack Core2 | `board-m5-core2` | ✅ Power, RTC, motion, LCD, touch, flash, [microSD](doc/core2-sd.md), speaker, LED, vibration and [radio tests](#esp32-networking) |
+| [M5Stack Core2](https://flintos.dev/hardware/board-m5-core2/) | `board-m5-core2` | ✅ Power, RTC, motion, LCD, touch, flash, [microSD](doc/core2-sd.md), speaker, LED, vibration and [radio tests](#esp32-networking) |
 | Raspberry Pi Pico | `board-raspberry-pi-pico` | ✅ Kernel, peripherals and native USB |
 | Wio RP2040 Mini | `board-wio-rp2040-mini` | ✅ Kernel on both cores |
 | ESP32-WROVER | `board-esp32-wrover` | 🟡 Manifest only, awaiting a hardware test |
@@ -216,6 +216,10 @@ make flash APP=sdprobe BOARD=board-m5-core2         # Compare microSD reads (rea
 ```
 
 Logging defaults to `DEBUG=debug-level-1`. Use `DEBUG=debug-level-0` to compile it out.
+
+The [Core2 test guide](https://flintos.dev/hardware/board-m5-core2/) covers UART DMA,
+CAN and dual-core scheduling. Leave GPIO26 free for CAN loopback. A transceiver
+and peer are still needed to verify traffic on a physical bus.
 
 The [Core2 microSD probe](doc/core2-sd.md) passed raw block reads and writes.
 Use a disposable card for the optional write test.
