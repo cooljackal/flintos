@@ -1,23 +1,22 @@
 ---
-// Text wordmark: flint + ember OS. Overrides Starlight's default site title.
+// SPDX-License-Identifier: Apache-2.0
 const { siteTitleHref } = Astro.locals.starlightRoute;
+// The home page already shows the full wordmark in its heading.
+const home = Astro.url.pathname === '/';
 ---
 
 <a href={siteTitleHref} class="site-title sl-flex" translate="no">
-	<span class="wordmark">flint<span class="brand-os">OS</span></span>
+	<img
+		src={home ? '/favicon.svg' : '/flintos.svg'}
+		alt="FlintOS"
+		width={home ? 128 : 960}
+		height={home ? 128 : 164}
+	/>
 </a>
 
 <style>
-	.site-title {
-		align-items: center;
-		gap: var(--sl-nav-gap);
-		font-size: var(--sl-text-h4);
-		font-weight: 600;
-		color: var(--sl-color-white);
-		text-decoration: none;
-		white-space: nowrap;
-	}
-	.brand-os {
-		color: #ea7317; /* ember */
+	.site-title img {
+		width: auto;
+		height: clamp(1.6rem, 9vw, 2.25rem);
 	}
 </style>

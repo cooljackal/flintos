@@ -14,16 +14,16 @@
 	gap: clamp(1.5rem, 5vw, 4rem);
 }
 .hero .copy {
-	max-width: 34ch;
+	width: min(100%, 44ch);
+	align-self: center;
 }
 .hero h1 {
-	font-size: clamp(2.5rem, 6vw, 3.75rem);
-	line-height: 1.05;
-	letter-spacing: -0.02em;
+	width: 100%;
 }
-/* The wordmark: flint in the heading colour, OS in ember, in the hero H1. */
-.hero h1 .brand-os {
-	color: #ea7317;
+.hero h1 img {
+	display: block;
+	width: 100%;
+	height: auto;
 }
 .hero .tagline {
 	max-width: 42ch;
@@ -38,10 +38,17 @@
 	max-width: 36rem;
 	margin-inline: auto;
 }
-/* Give the terminal a bit more of the two-column hero than Starlight's default
-   (~64/36), so it reads at a comfortable size. Only in the wide, side-by-side
-   layout — the single-column stack below Starlight's breakpoint is untouched. */
+/* Put the wordmark and links first on phones. */
+@media (width < 50rem) {
+	.hero > img {
+		order: 2;
+	}
+}
+/* Balance the wordmark and terminal on wide screens. */
 @media (min-width: 50rem) {
+	.hero .copy {
+		align-self: flex-start;
+	}
 	.hero {
 		grid-template-columns: 11fr 10fr;
 	}

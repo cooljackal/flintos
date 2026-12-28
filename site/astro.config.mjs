@@ -22,7 +22,7 @@ export default defineConfig({
 	},
 	integrations: [
 		starlight({
-			title: 'flintOS',
+			title: 'FlintOS',
 			// Swap the theme by changing the second entry: ember | slate | terminal | ocean
 			customCss: [
 				'@fontsource/ibm-plex-sans/400.css',
