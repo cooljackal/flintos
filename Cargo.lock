@@ -1576,6 +1576,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "twaiprobe"
+version = "0.1.0"
+dependencies = [
+ "api",
+ "board",
+ "build",
+ "esp32-twai",
+ "kernel",
+]
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

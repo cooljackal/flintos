@@ -28,3 +28,21 @@ boot flash. No pins were remapped for SDIO.
 Use a board with slot 1 free and an SDIO host to validate enumeration,
 host-to-device and device-to-host data, interrupts and restart after a
 short transfer before advertising support.
+
+## CAN (#27)
+
+Only with GPIO26 disconnected, build `make build APP=twaiprobe
+BOARD=board-m5-core2 EXTRA_FEATURES=core2-loopback`. The default image
+skips the test. The opt-in image drives and samples the same pad at
+125 kbit/s. No external transceiver is fitted.
+
+Core2 passed empty and eight-byte frames with standard ID 0x2ab and
+extended IDs 0x1fffffff and 0x1234567. Each filter rejected a different
+ID between the two accepted frames. Releasing an empty receive buffer at
+startup returned stale data on the second accepted frame. The driver now
+releases only after reading a pending frame. Normal mode reported failure
+without a peer ACK and listen-only mode refused transmission.
+
+Bus-off precedence was checked with simulated status bits. An external
+transceiver and a peer are still needed for acknowledged traffic,
+arbitration and physical bus-off testing.

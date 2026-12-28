@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "twaiprobe"
+publish = false
+version.workspace = true
+edition.workspace = true
+description = "Exercise CAN data and acceptance filters"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kernel = { path = "../../../kernel", default-features = false }
+api = { path = "../../../api" }
+board = { path = "../../../board", default-features = false }
+esp32-twai = { path = "../../../drivers/physical/esp32/twai" }
+
+[build-dependencies]
+build = { path = "../../../tools/build" }
+
+[features]
+default = ["kernel/debug-level-1"]
+core2-loopback = ["kernel/board-m5-core2"]

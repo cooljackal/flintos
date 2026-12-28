@@ -276,3 +276,6 @@ pub const BOARD: crate::Board = crate::Board {
 
 /// The `nvs` key/value partition, `(offset, len)` — espflash's default table.
 pub const NVS_PARTITION: (u32, u32) = (0x9000, 0x6000);
+
+/// Expansion pad only. No onboard transceiver. Reserve explicitly for the probe.
+pub const CAN_LOOPBACK: crate::CanPins = crate::CanPins { tx: 26, rx: 26, enable: None };

@@ -78,6 +78,14 @@ pub mod m5_atom_matrix;
 
 #[cfg(feature = "board-m5-core2")]
 pub mod m5_core2;
+
+/// CAN signal wiring. Enable is (GPIO, active high) if fitted.
+#[derive(Clone,Copy,Debug)]
+pub struct CanPins {
+    pub tx: u8,
+    pub rx: u8,
+    pub enable: Option<(u8,bool)>,
+}
 #[cfg(feature = "board-m5-stickc")]
 pub mod m5_stickc;
 
