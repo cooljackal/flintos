@@ -1,18 +1,23 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-     viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="title">
+     viewBox="0 0 96 96" width="96" height="96" role="img" aria-labelledby="title">
   <title id="title">FlintOS</title>
-  <rect width="128" height="128" rx="26" fill="#191d27"/>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .ink { fill: #f5f7fb; }
+      .ember { fill: #ffb449; }
+    }
+  </style>
   <defs>
     <path id="f" d="M0 86V12L12 0H68L60 20H23V35H60L52 55H23V86Z"/>
     <path id="spark" d="M60 39Q63 60 84 63Q63 66 60 87Q57 66 36 63Q57 60 60 39Z"/>
   </defs>
-  <g transform="translate(20 18)">
+  <g transform="translate(4 2)">
     <g transform="translate(4 6)" fill="#a54218">
       <use xlink:href="#f"/>
       <use xlink:href="#spark"/>
     </g>
-    <use xlink:href="#f" fill="#f5f7fb"/>
-    <use xlink:href="#spark" fill="#ffb449"/>
+    <use xlink:href="#f" class="ink" fill="#242936"/>
+    <use xlink:href="#spark" class="ember" fill="#ef801a"/>
   </g>
 </svg>

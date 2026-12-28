@@ -9,14 +9,17 @@ const home = Astro.url.pathname === '/';
 	<img
 		src={home ? '/favicon.svg' : '/flintos.svg'}
 		alt="FlintOS"
-		width={home ? 128 : 960}
-		height={home ? 128 : 164}
+		width={home ? 96 : 660}
+		height={home ? 96 : 106}
 	/>
 </a>
 
 <style>
 	.site-title img {
 		width: auto;
-		height: clamp(1.6rem, 9vw, 2.25rem);
+		height: clamp(1.25rem, 6.5vw, 1.625rem);
+	}
+	.site-title img[width="96"] {
+		height: 2rem;
 	}
 </style>

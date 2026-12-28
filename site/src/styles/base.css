@@ -17,8 +17,16 @@
 	width: min(100%, 44ch);
 	align-self: center;
 }
+/* Let embedded SVGs follow the selected site theme, even when it
+   differs from the operating system preference. */
+:root[data-theme="light"] :is(.site-title, .hero h1) img {
+	color-scheme: light;
+}
+:root[data-theme="dark"] :is(.site-title, .hero h1) img {
+	color-scheme: dark;
+}
 .hero h1 {
-	width: 100%;
+	width: min(100%, 22rem);
 }
 .hero h1 img {
 	display: block;

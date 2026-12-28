@@ -1,0 +1,29 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 960 164" width="960" height="164" role="img" aria-labelledby="title">
+  <title id="title">FlintOS</title>
+  <rect width="960" height="164" rx="10" fill="#191d27"/>
+  <defs>
+    <path id="f" d="M0 86V12L12 0H68L60 20H23V35H60L52 55H23V86Z"/>
+    <g id="flint">
+      <use xlink:href="#f"/>
+      <path d="M78 0H101V65H144V86H78Z"/>
+      <path d="M154 0H177V86H154Z"/>
+      <path d="M190 86V0H212L249 47V0H271V86H250L212 38V86Z"/>
+      <path d="M281 0H361V20H333V86H310V20H281Z"/>
+    </g>
+    <g id="os" fill-rule="evenodd">
+      <path d="M370 15L385 0H437L452 15V71L437 86H385L370 71Z
+               M411 10Q415 39 442 43Q415 47 411 76Q407 47 380 43Q407 39 411 10Z"/>
+      <path d="M463 14L477 0H542L534 20H489L485 24V30L489 34H528L542 48V72L528 86H462L470 66H516L520 62V56L516 52H477L463 38Z"/>
+    </g>
+  </defs>
+  <g transform="translate(152.4 31.4) scale(1.2 1.1)">
+    <g transform="translate(4 6)" fill="#a54218">
+      <use xlink:href="#flint"/>
+      <use xlink:href="#os"/>
+    </g>
+    <use xlink:href="#flint" fill="#f5f7fb"/>
+    <use xlink:href="#os" fill="#ffb449"/>
+  </g>
+</svg>
