@@ -15,6 +15,7 @@ use crate::ctrl::{I2cCtrl, SpiCtrl, UartCtrl};
 
 pub const UART0_BASE: u32 = 0x3FF4_0000;
 pub const UART1_BASE: u32 = 0x3FF5_0000;
+pub const UHCI0_BASE: u32 = 0x3FF5_4000;
 pub const UART2_BASE: u32 = 0x3FF6_E000;
 
 /// SPI1, the controller wired to the boot flash. Not for general use.

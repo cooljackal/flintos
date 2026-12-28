@@ -32,6 +32,8 @@ const fn claim_index(ctrl: UartCtrl) -> usize {
     }
 }
 
+pub mod uhci;
+
 /// ESP32 UART physical driver.
 /// Registers at `base_addr` (0x3FF40000 for UART0).
 pub struct Esp32Uart {

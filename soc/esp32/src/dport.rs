@@ -87,6 +87,7 @@ pub struct ClockBit(u32);
 impl ClockBit {
     pub const UART0: Self = Self(1 << 2);
     pub const UART1: Self = Self(1 << 5);
+    pub const UHCI0: Self = Self(1 << 8);
     pub const UART2: Self = Self(1 << 23);
     pub const SPI2: Self = Self(1 << 6);
     pub const SPI3: Self = Self(1 << 16);
