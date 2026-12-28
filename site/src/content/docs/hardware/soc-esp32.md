@@ -142,7 +142,7 @@ behind each cell.
 | Capacitive touch pads | 🚧 | Raw measurements only. |
 | I²S | ✅ | DMA loopback. |
 | CAN (TWAI) | ✅ | [Standard and extended loopback with filters](/hardware/board-m5-core2/#can-loopback). External bus tests pending. |
-| SD card over SPI | 🚧 | [Raw block reads and writes on Core2](/hardware/board-m5-core2/#storage-and-radios). |
+| SD card over SPI | 🚧 | [Core2 reads, writes and removal recovery](/hardware/microsd/#core2-results). |
 | SDIO and Ethernet MAC | ⛔ | No drivers. |
 | Wi-Fi (station) | 🚧 | WPA2, DHCP, DNS, HTTP and HTTPS. See [network test results](https://github.com/cooljackal/flintos/blob/main/doc/wifi-reliability.md). |
 | Bluetooth LE | 🚧 | Core2 advertising, connection, GATT read/write and reconnection. One unpaired client. |

@@ -60,8 +60,9 @@ with zero lost clock updates. Look for `trusted DMA 16 x 256 PASS` and
 
 ## Storage and radios
 
-- The [microSD test](https://github.com/cooljackal/flintos/blob/main/doc/core2-sd.md)
-  uses SPI and overwrites raw sectors. Use a disposable card.
+- The [read-only microSD removal test](/hardware/microsd/#read-only-removal-test)
+  verified recovery without a reset. Only the separate, opt-in write test
+  overwrites sectors 0–3.
 - [SDIO peripheral mode](https://github.com/cooljackal/flintos/issues/37)
   needs a separate host and a board with free SDIO pins. GPIO15 and GPIO2
   already serve the display and speaker, even before adding the extra
