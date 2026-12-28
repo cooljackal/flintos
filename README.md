@@ -71,7 +71,7 @@ See the [S2 board guide](https://flintos.dev/hardware/board-esp32s2/) and [hardw
 | Bluetooth LE | 🚧 [Advertising and GATT](#esp32-networking) | — | — |
 | Ethernet MAC | ⛔ [#70](https://github.com/cooljackal/flintos/issues/70) | — | — |
 | SD/SDIO controller | ⛔ [SDIO pin constraints](doc/core2-peripherals.md#sdio-peripheral-37-pending) | — | — |
-| SD card over SPI | 🚧 [Core2 raw block reads and writes](doc/core2-sd.md) | ⛔ | ⛔ |
+| SD card over SPI | 🚧 [Core2 reads, writes and removal recovery](doc/core2-sd.md) | ⛔ | 🚧 [Pico probe, hardware unverified](doc/pico-sd.md) |
 | Programmable I/O | — | — | ✅ [Polled subset](doc/rp2040-pio-acceptance.md) |
 | USB device | — | 🚧 Endpoint tests | ✅ [CDC serial](doc/rp2040-usb-acceptance.md) |
 | USB host | — | ⛔ | ⛔ [#177](https://github.com/cooljackal/flintos/issues/177) |
@@ -222,6 +222,7 @@ CAN and dual-core scheduling. Leave GPIO26 free for CAN loopback. A transceiver
 and peer are still needed to verify traffic on a physical bus.
 
 The [Core2 microSD probe](doc/core2-sd.md) passed raw block reads and writes.
+A separate read-only test recovered after card removal and reinsertion without a reset.
 Use a disposable card for the optional write test.
 
 ### Core2 radio tests

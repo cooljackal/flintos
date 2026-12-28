@@ -45,6 +45,14 @@ and all three write sizes (512, 1,024 and 2,048 bytes) matched exactly.
 Restoration passed. The driver requests 400 kHz during initialization
 and 4 MHz for data. These are configured rates, not scope measurements.
 
+In the separate read-only removal run, the baseline matched at 61,952,000
+sectors. After 1,320 successful four-sector reads, removing the card
+caused a CMD17 timeout. The next read returned `NotReady`, and CMD0
+timed out with the slot empty. After reinsertion without a reset, the
+card reported the original capacity. Three consecutive 2,048-byte reads
+of sectors 0–3 passed CRC and matched the baseline byte for byte. The
+removal image issued no writes.
+
 The [Core2 pin map](https://docs.m5stack.com/en/core/Core2) assigns the
 slot GPIO4 and the LCD GPIO5 for chip select. Both use SPI3 on GPIO23,
 GPIO38 and GPIO18. The probe takes exclusive ownership until reset and
