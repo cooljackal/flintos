@@ -173,3 +173,27 @@ fn write_checks_token_busy_and_program_status() {
             .any(|w| w == payload));
     }
 }
+
+#[test]
+fn removal_mid_read_requires_fresh_init_and_replaces_partial_data() {
+    let mut card = Card::new(Script::default(), |_| Ok(()));
+    card.spi.mount();
+    let count = card.init(|_| {}).unwrap();
+    let mut data = [0; 2 * BLOCK];
+    card.spi.payload(&[1; BLOCK]);
+    assert_eq!(card.read(0, &mut data), Err(Error::Timeout(17)));
+    assert_eq!(data[..BLOCK], [1; BLOCK]);
+    assert_eq!(card.init(|_| {}), Err(Error::Timeout(0)));
+    let sent = card.spi.sent.lock().unwrap().len();
+    assert_eq!(card.read(0, &mut data), Err(Error::NotReady));
+    assert_eq!(card.write(0, &data), Err(Error::NotReady));
+    assert_eq!(card.spi.sent.lock().unwrap().len(), sent);
+
+    card.spi.mount();
+    assert_eq!(card.init(|_| {}), Ok(count));
+    card.spi.payload(&[2; BLOCK]);
+    card.spi.payload(&[3; BLOCK]);
+    card.read(0, &mut data).unwrap();
+    assert_eq!(data[..BLOCK], [2; BLOCK]);
+    assert_eq!(data[BLOCK..], [3; BLOCK]);
+}

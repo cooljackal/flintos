@@ -38,9 +38,39 @@ pub const BOARD: crate::Board = crate::Board {
     },
 };
 
+/// External 3.3 V microSD socket on SPI0, active-low CS on GP17.
+pub const SD_CS: soc::ctrl::GpioPort = soc::ctrl::GpioPort { pin: 17 };
+
+/// Reserve the expansion SPI pins and a software-driven CS for the SD probe.
+/// Keep the same card object across removal. The GPIO claim lasts until reset.
+pub fn sd_slot() -> hal::Result<(rp2040_spi::Rp2040Spi, impl FnMut(bool) -> hal::bus::BusResult<()>)> {
+    use hal::bus::{BusError, BusSpeed};
+    use rp2040_gpio::{PinLevel, PinMode, Rp2040Pin};
+
+    let mut port = EXPANSION_SPI;
+    port.cfg.max_speed = BusSpeed::KHz(400);
+    let spi = rp2040_spi::Rp2040Spi::open(&port)?;
+    let cs = Rp2040Pin::open(&SD_CS)?;
+    // Preload the output latch before enabling the driver.
+    cs.write(PinLevel::High)?;
+    cs.set_mode(PinMode::Output)?;
+    Ok((spi, move |selected| {
+        cs.write(if selected { PinLevel::Low } else { PinLevel::High })
+            .map_err(|_| BusError::InvalidConfig)
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sd_socket_uses_spi0_with_independent_active_low_select() {
+        let port = EXPANSION_SPI;
+        assert_eq!(port.ctrl, soc::ctrl::SpiCtrl::Spi0);
+        assert_eq!(port.cfg.mode, hal::bus::SpiMode::Mode0);
+        assert_eq!((port.cfg.miso, SD_CS.pin, port.cfg.sck, port.cfg.mosi), (16, 17, 18, 19));
+    }
 
     #[test]
     fn onboard_led_and_uart_match_the_pico_pinout() {

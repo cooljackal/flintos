@@ -23,6 +23,21 @@ and checks the untouched suffix. Require all three `SD exact` passes and
 `SD RESTORE PASS`. The latter verifies a byte-for-byte readback of the
 original four sectors saved in RAM. A reset requires fresh confirmation.
 
+## Read-only removal test (#192)
+
+```sh
+make flash APP=sdprobe BOARD=board-m5-core2 PORT=COM3 EXTRA_FEATURES=removal-test
+```
+
+This image excludes the write prompt and all write operations. Keep the
+card seated until `SD REMOVE NOW`. The probe compares sectors 0–3 every
+50 ms against the baseline. Remove the card and wait for `REINSERT NOW`.
+The first failed read must invalidate the card, the next must return
+`NotReady`, and initialization must fail at least once while the slot is
+empty. Reinsert the same card without resetting. Require `SD RECOVERY PASS`
+after the original capacity and three full reads match. A transient read
+error alone cannot pass this sequence.
+
 ## Hardware results
 
 The Core2 on COM3 reported 61,952,000 sectors. Reads passed the CRC checks

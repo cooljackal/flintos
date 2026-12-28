@@ -609,6 +609,12 @@ check-all: check-xtensa-isolation ## Full check including Xtensa and ARM archite
 			-p $$a --no-default-features \
 			--features "kernel/$(CORE2_BOARD),kernel/debug-level-1" || exit 1; \
 	done
+	$(ESP_CARGO) check --target $(LX6_TARGET) -Z build-std=core,compiler_builtins \
+		-p sdprobe --no-default-features --features kernel/board-m5-core2,kernel/debug-level-1,sdprobe/removal-test
+	cargo check --target $(ARM_TARGET) -p sdprobe --no-default-features \
+		--features kernel/board-raspberry-pi-pico,kernel/debug-level-1
+	cargo check --target $(ARM_TARGET) -p sdprobe --no-default-features \
+		--features kernel/board-raspberry-pi-pico,kernel/debug-level-1,sdprobe/removal-test
 	@# Plain `cargo`, not $(ESP_CARGO): the ARM port builds on the stable toolchain
 	@# with a prebuilt core, so this needs `rustup target add $(ARM_TARGET)`
 	@# on that toolchain rather than build-std. ci.yml installs it.

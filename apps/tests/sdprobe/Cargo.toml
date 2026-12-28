@@ -5,7 +5,7 @@ name = "sdprobe"
 publish = false
 version.workspace = true
 edition.workspace = true
-description = "Core2 microSD block probe"
+description = "Core2 and Pico microSD block probe"
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
@@ -22,3 +22,4 @@ build = { path = "../../../tools/build" }
 
 [features]
 default = ["kernel/debug-level-1"]
+removal-test = []
