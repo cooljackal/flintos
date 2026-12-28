@@ -46,6 +46,10 @@ static DPORT_OPS: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
 /// Toggling UART0's would take the console out, which is a memorable way to
 /// learn that these have to be unused.
 const BIT_CORE0: soc_esp32::dport::ClockBit = soc_esp32::dport::ClockBit::UART1;
+// Leave UART2 clocked for the trusted DMA transfers during the audit.
+#[cfg(feature = "protection-audit")]
+const BIT_CORE1: soc_esp32::dport::ClockBit = soc_esp32::dport::ClockBit::TWAI;
+#[cfg(not(feature = "protection-audit"))]
 const BIT_CORE1: soc_esp32::dport::ClockBit = soc_esp32::dport::ClockBit::UART2;
 
 fn main() {
@@ -156,39 +160,67 @@ fn record(which: usize) {
     SEEN.with(|s| s[which][core] += 1);
 }
 
-// ESP32 TRM chapters 4 and 13. The PID controller is local to each
-// CPU. Observe the interrupt mask, level-1 vector and internal SRAM MMUs
-// without arming PID switching or disturbing the live page tables.
+// ESP32 TRM chapters 4 and 13, ESP-IDF soc/pid.h and soc/dport_reg.h.
+// Never arm PID changes or write a page table from the audit.
 #[cfg(feature = "protection-audit")]
-fn protection_sample() -> [u32; 5] {
-    const PID: *const u32 = 0x3ff1_f000 as *const u32;
-    let dport = soc_esp32::addr::DPORT_BASE;
-    // SAFETY: read-only samples of the current CPU's vector base, PID
-    // configuration and DPORT page modes. Use the dual-core DPORT workaround.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Sample {
+    base: u32,
+    vectors: [u32; 7],
+    enabled: u32,
+    delays: [u32; 2],
+    modes: [u32; 2],
+    grants: [u16; 2],
+    uhci: u32,
+    dma: u32,
+}
+
+#[cfg(feature = "protection-audit")]
+fn protection_sample() -> Sample {
+    // SAFETY: read only documented registers with the cross-core DPORT workaround.
     unsafe {
-        [
-            arch_xtensa::registers::read_vecbase() + 0x340,
-            PID.add(1).read_volatile(),
-            PID.read_volatile() & 0xfe,
-            soc_esp32::dport::read(dport + 0x80) & 7,
-            soc_esp32::dport::read(dport + 0x84) & 7,
-        ]
+        let pid = |i: usize| (0x3ff1_f000 as *const u32).add(i).read_volatile();
+        let read = |offset| soc_esp32::dport::read(soc_esp32::addr::DPORT_BASE + offset);
+        let grants = |table| (0..16u32).fold(0u16, |mask,i| {
+            mask | (u16::from(read(table + 4*i) & 0x70 != 0) << i)
+        });
+        Sample {
+            base: arch_xtensa::registers::read_vecbase(),
+            vectors: core::array::from_fn(|i| pid(i + 1)),
+            enabled: pid(0) & 0xfe,
+            delays: [pid(8), pid(9)],
+            modes: [read(0x80) & 7, read(0x84) & 7],
+            grants: [grants(0x504), grants(0x544)],
+            uhci: read(0x378) & 0x3f,
+            dma: read(0xb4),
+        }
     }
 }
 
 #[cfg(feature = "protection-audit")]
 fn audit(core: usize) {
+    #[repr(align(4))]
+    struct Block([u8; 256]);
+    // SAFETY: only pin0 uses UART2 and UHCI0. Both buffers and descriptors
+    // live on its internal DRAM stack. The DPORT stressors use other bits.
+    let mut uart = (core == 0).then(|| unsafe { esp32_uart::Esp32Uart::internal_uart2() });
     let before = protection_sample();
-    for _ in 0..16 {
+    for i in 0..16 {
+        if let Some(uart) = &mut uart {
+            let tx = Block([i; 256]);
+            let mut rx = Block([0xff; 256]);
+            unsafe { uart.exchange_dma(&tx.0, &mut rx.0, 50000) }.expect("trusted DMA");
+            assert!(tx.0 == rx.0);
+        }
         sleep_ms(7);
         assert_eq!(kernel::smp::current_core().0 as usize, core);
-        assert_eq!(protection_sample(), before);
+        assert!(protection_sample() == before);
     }
     AUDIT.with(|reports| reports[core] = Some(before));
 }
 
 #[cfg(feature = "protection-audit")]
-static AUDIT: Spinlock<[Option<[u32; 5]>; 2]> = Spinlock::new([None; 2]);
+static AUDIT: Spinlock<[Option<Sample>; 2]> = Spinlock::new([None; 2]);
 
 fn pinned_0() {
     #[cfg(feature = "protection-audit")]
@@ -222,9 +254,14 @@ fn report() {
 
     #[cfg(feature = "protection-audit")]
     for (core, sample) in AUDIT.with(|reports| *reports).into_iter().enumerate() {
-        let [vector, pid_vector, mask, immu, dmmu] = sample.expect("missing pinned PID sample");
-        log_info!("LX6 core {core} L1 {vector:#x} PID {pid_vector:#x} mask {mask:#x} IMMU {immu} DMMU {dmmu}");
+        let s = sample.expect("missing pinned PID sample");
+        log_info!("LX6 core {core} base {:#x} mask {:#x} delays {:?}", s.base, s.enabled, s.delays);
+        log_info!("LX6 vectors 1-4 {:x?}", &s.vectors[..4]);
+        log_info!("LX6 vectors 5-7 {:x?}", &s.vectors[4..]);
+        log_info!("LX6 modes {:?} grants {:x?} UHCI {:x} DMA {:x}", s.modes, s.grants, s.uhci, s.dma);
     }
+    #[cfg(feature = "protection-audit")]
+    log_info!("LX6 stable both cores, trusted DMA 16 x 256 PASS");
 
     for round in 1..=6u32 {
         sleep_ms(1000);

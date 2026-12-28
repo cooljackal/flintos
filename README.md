@@ -22,7 +22,7 @@ Drivers are still evolving and the API can change.
 | Architecture | Chip | FlintOS support | Isolated tasks |
 |---|---|---|---|
 | Arm Cortex-M0+ | RP2040 | Dual-core tested | [Opt-in, Pico tested](doc/rp2040-isolation-acceptance.md) |
-| Xtensa LX6 | ESP32 | Dual-core tested | [Unavailable](doc/xtensa-isolation.md#esp32-core2) |
+| Xtensa LX6 | ESP32 | Dual-core tested on Core2 | [Unavailable (SRAM page size)](doc/xtensa-isolation.md#esp32-core2) |
 | Xtensa LX7 | ESP32-S2 | [Single-core tested](doc/esp32s2-acceptance.md) | [Unavailable](doc/xtensa-isolation.md#esp32-s2-wrover) |
 | Xtensa LX7 | ESP32-S3 | Planned | — |
 | RISC-V | ESP32-C3, ESP32-C6 | Planned | — |
@@ -56,12 +56,12 @@ See the [S2 board guide](https://flintos.dev/hardware/board-esp32s2/) and [hardw
 
 | Peripheral | ESP32 | ESP32-S2 (LX7) | RP2040 |
 |---|---|---|---|
-| UART, GPIO and pin routing | ✅ | ✅ UART1 loopback | ✅ |
+| UART, GPIO and pin routing | ✅ [UART2 DMA loopback](doc/core2-peripherals.md#uart-dma-37) | ✅ UART1 loopback | ✅ |
 | I²C and SPI | ✅ | 🚧 Simulated I²C peer, SPI2 loopback | ✅ [Polled transfers](doc/rp2040-bus-acceptance.md) |
 | PWM, hardware timers and ADC | ✅ | ✅ ADC1 raw | ✅ |
 | Flash key/value storage | ✅ | ✅ Scratch sector | ✅ [Reserved 16 KiB](doc/rp2040-flash-acceptance.md) |
 | ADC2 and DAC | ✅ Loopback | ✅ [Limited ranges](doc/esp32s2-acceptance.md#loopback-tests) | — |
-| CAN (TWAI) | ✅ Self-reception | ✅ Standard frames, self-reception | — |
+| CAN (TWAI) | ✅ [Standard and extended loopback](doc/core2-peripherals.md#can-27) | ✅ Standard frames, self-reception | — |
 | I²S | ✅ DMA loopback | ✅ DMA loopback | — |
 | ULP coprocessor | ✅ FSM counter and deep-sleep wake (`ulpprobe`) | ✅ FSM and RISC-V deep-sleep wake | — |
 | RMT pulse generator | ✅ | ✅ One-shot and loopback | — |

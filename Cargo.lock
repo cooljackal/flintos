@@ -1431,6 +1431,7 @@ dependencies = [
  "api",
  "arch-xtensa",
  "build",
+ "esp32-uart",
  "kernel",
  "soc-esp32",
 ]

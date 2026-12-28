@@ -195,6 +195,28 @@ mod soc_contract_tests {
     const _: () = assert!(Esp32::CAPABILITIES.cache_off_execution);
     const _: () = assert!(Esp32::CAPABILITIES.hardware_rng);
 
+    // ESP32 TRM 4.3, SRAM2 MMU. Even the smallest page cannot
+    // express every usable interval required by the common contract.
+    #[test]
+    fn pid_pages_cannot_express_small_private_grants() {
+        use hal::isolation::{Access, Region};
+        const BASE: u32 = 0x3ffc_0000;
+        for page in [2048u32, 4096, 8192] {
+            let exact = |region: Region| {
+                let w = region.usable();
+                w.start % page == 0 && w.end % page == 0
+            };
+            for size in [1024, 2048, 4096, 8192, 16384] {
+                let stack = Region::stack(BASE, size).unwrap();
+                assert_eq!(exact(stack), size == 16384 && page == 2048);
+            }
+            for size in [256, 512, 1024, 2048, 4096] {
+                let data = Region::new(BASE, size, Access::ReadWrite).unwrap();
+                assert_eq!(exact(data), size >= page);
+            }
+        }
+    }
+
     #[test]
     fn selected_soc_dma_rejects_a_wrapped_range() {
         assert!(!Esp32::DMA.reachable(u32::MAX - 1, 4));
